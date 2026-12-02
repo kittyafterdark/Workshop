@@ -1,0 +1,126 @@
+{
+  "layout": [
+    {
+      "label": "initial",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize smaller",
+      "viewport": {
+        "width": 1000,
+        "height": 700
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1000,
+      "height": 700,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize larger",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1600,
+      "height": 1000,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "simulated host viewport-variable update to 650px",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1600,
+      "height": 1000,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    }
+  ],
+  "editing": [
+    {
+      "mode": "native",
+      "blocks": 10,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 1.3999999910593033,
+      "p95Ms": 2.8999999910593033,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "native",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 1.5,
+      "p95Ms": 3.7000000029802322,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "native",
+      "blocks": 300,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 1.4000000059604645,
+      "p95Ms": 10.5,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "agent",
+      "blocks": 10,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 1.7999999970197678,
+      "p95Ms": 8.700000002980232,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "agent",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 1.5999999940395355,
+      "p95Ms": 3.5,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "agent",
+      "blocks": 300,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 2.0999999940395355,
+      "p95Ms": 4,
+      "addedNodes": 0,
+      "removedNodes": 0,
+      "navHidden": true,
+      "contextCharacters": 0
+    }
+  ]
+}

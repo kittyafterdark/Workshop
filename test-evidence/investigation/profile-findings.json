@@ -1,0 +1,118 @@
+{
+  "layout": [
+    {
+      "label": "initial",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize smaller",
+      "viewport": {
+        "width": 1000,
+        "height": 700
+      },
+      "x": 0,
+      "y": 0,
+      "width": 960,
+      "height": 660,
+      "containerStyle": "width: 960px; max-width: none; height: 100%; max-height: 660px; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize larger",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "containerStyle": "width: 1440px; max-width: none; height: 100%; max-height: 900px; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "simulated host viewport-variable update to 650px",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 610,
+      "containerStyle": "width: 1440px; max-width: none; height: 100%; max-height: 610px; border-radius: 0px; border: 0px;"
+    }
+  ],
+  "editing": [
+    {
+      "mode": "native",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "timingBreakdown": {
+        "recomputeDerived": {
+          "calls": 15,
+          "totalMs": 333.00000001490116
+        },
+        "setDraftStatus": {
+          "calls": 15,
+          "totalMs": 2.9000000059604645
+        },
+        "renderPrompts": {
+          "calls": 15,
+          "totalMs": 1008.9999999850988
+        },
+        "renderVariables": {
+          "calls": 15,
+          "totalMs": 83.70000003278255
+        }
+      },
+      "medianMs": 91.20000000298023,
+      "p95Ms": 151.6000000089407,
+      "addedNodes": 1575,
+      "removedNodes": 1530,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "agent",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "timingBreakdown": {
+        "currentBackupSnapshot": {
+          "calls": 90,
+          "totalMs": 414.0999999642372
+        },
+        "recomputeDerived": {
+          "calls": 15,
+          "totalMs": 361.40000000596046
+        },
+        "renderPrompts": {
+          "calls": 15,
+          "totalMs": 385.29999999701977
+        },
+        "renderVariables": {
+          "calls": 15,
+          "totalMs": 24.099999994039536
+        },
+        "setDraftStatus": {
+          "calls": 15,
+          "totalMs": 2.9000000208616257
+        }
+      },
+      "medianMs": 107.09999999403954,
+      "p95Ms": 138.90000000596046,
+      "addedNodes": 1575,
+      "removedNodes": 1530,
+      "navHidden": true,
+      "contextCharacters": 160775
+    }
+  ]
+}

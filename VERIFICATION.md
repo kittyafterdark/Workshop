@@ -1,3 +1,78 @@
+# Reference UI audit and redesign — 2026-12-02
+
+## Audit findings
+
+- P1: long diff lines required horizontal scrolling. Source cause: Reference reused the agent diff renderer and its preformatted table cells. Replaced with a Reference-specific fixed-layout table, wrapped content cells, fixed gutters and a single content scroll region. Verified long spaced text and unbroken macro strings without horizontal overflow.
+- P2: button density and repeated labels consumed reading space. Reference duplicated the outer toolbar refresh command, repeated change titles/counts and embedded an agent card plus disclosure inside its own panel. Removed the duplicate inner refresh and all agent-card coupling. One preset/Read-Compare toolbar, one changed-prompt navigator and a compact per-change summary replace the old stack.
+- P1: Read-mode search could remain visibly present in Compare because the input display rule overrode the native hidden state. Canonical scoped hidden rules now govern every Reference-owned hidden element; browser checks assert the search is absent from Compare's accessible controls.
+- P2: refresh reset the selected comparison while the saved snapshot reloaded. Preserved the position through the loading state and retained identity when updating available changes.
+
+## Implementation and preserved behavior
+
+- Replaced Reference markup, its canonical CSS, mode controls and comparison rendering in `src/reference-view.ts`. Deleted obsolete `.workshop-reference-controls` and agent-card/diff-wrapper dependencies from Reference. Shared agent review markup/CSS remains unchanged.
+- Kept public account-scoped read APIs, stale-request suppression, read-only raw content/copy fallback, category navigation/search, outer refresh, docking/hide/reparenting, metadata comparisons, line numbers, diff signs and bounded large-diff rendering. No macro evaluation, preset mutation or new storage is introduced.
+- Native unsynced text reaches comparison through the existing derived editor value in `src/frontend.ts`. Cached snapshot identities avoid rebuilding comparison DOM when the data has not changed.
+- Responsive structure: narrow reader layout stacks at 600px; existing 900px preview docking remains. Coarse-pointer controls use 40px targets. Long labels wrap in the reader; native selectors retain full option names and full-name title text.
+
+## Verification
+
+- PASS: `bun run verify` — typecheck, 110 unit tests and rebuilt extension bundles.
+- PASS: `scripts/check-reference-view.mjs` at 1440px/390px: copy success and keyboard fallback, literal untrusted text, category search, draft isolation, preview docking/hide, stale reads, unavailable/deleted presets, outer refresh, agent reparenting and remount.
+- PASS: new `scripts/check-reference-comparison.mjs` at 1440px/773px/390px (390px uses a proper mobile viewport and touch): 33 changed prompts, long Unicode names/macros, computed wrapping/no horizontal overflow, previous/next and keyboard navigation, native unsynced text, metadata, refresh selection retention, 500-row first page and complete expansion, no-change/empty states, mode switching and zero preset writes.
+- Evidence: `test-evidence/reference-redesign/reference-compare-1440.png`, `reference-compare-773.png`, `reference-compare-390.png` and reader screenshots. Desktop, narrow and mobile comparison/reader renders were visually inspected. The synthetic host's white native editor and unrelated outer toolbar are outside this Reference redesign.
+- NOT RUN: live Lumiverse/user-preset rendering, physical phones, WebKit or actual OS native select-picker rendering. Native option names remain fully accessible; selected text can be truncated by a narrow native selector.
+
+## Delivery and rollback
+
+- Intended files: `src/reference-view.ts`, the current-draft callback in `src/frontend.ts`, new `scripts/check-reference-comparison.mjs`, updated `scripts/check-reference-view.mjs`, the existing announcement's reference description, README/CHANGELOG/MANIFEST/this report and rebuilt distribution bundles. Package version and announcement revision remain unchanged.
+- Rollback: restore the preceding Reference implementation and callback, remove the added comparison harness, and rebuild. Preserve the earlier fullscreen, mobile editing, agent and announcement work. No host/core edits, private data changes, branch changes or commits were made.
+
+# Fullscreen and editing optimization verification — 2026-12-02
+
+## Fullscreen
+
+- PASS: `scripts/check-fullscreen-editing.mjs` simulates Spindle's actual inline modal geometry refresh against the built extension. Verified initial fullscreen, 1440→1000→1600 desktop resize, 1.25 UI scale, phone safe-top, keyboard viewport shrink/restore, no mutation churn after settling, and observer release on close. No host/core files were edited.
+- The original audit reproduced 960×660 content inside a 1000×700 viewport and stale 1440×900 content after growing to 1600×1000. The fixed helper fills both resized viewports. The permanent regression separately verifies canonical keyboard height/safe-area variables.
+
+## Editing performance and data safety
+
+- PASS: `bun run verify` — typecheck, 110 unit tests and distribution build. The new analysis tests cover reuse, content/name changes, duplicate/reused IDs, and cache pruning.
+- PASS: `scripts/check-fullscreen-editing.mjs` uses 300 synthetic prompts to verify zero closed-drawer DOM mutations during input, lazy context rendering/release, immediate native draft retention across navigation, same-task input→Save→Apply, agent undo-to-original, and keeping the latest agent text on leaving. No preset writes occur until explicit Apply.
+- PASS: `scripts/check-agent-workspace.mjs`, `scripts/check-variable-sandbox.mjs`, and `scripts/check-issue-review.mjs` cover desktop/phone-sized layouts, local drafts, Apply/backup flows, mock invalidation and reset, host conflicts, retry/Stop, teardown and remount.
+- Synthetic 390×844, 6× CPU slowdown, 15 input events per sample: median normal-editor handler time at 100 prompts fell from 122.1 ms to 1.5 ms; at 300 prompts from 359.9 ms to 1.4 ms. Agent handler time at 300 prompts fell from 315.1 ms to 2.1 ms. Closed-drawer added/removed node counts fell to zero. These measure synchronous input-handler work with a mock native editor, excluding real React editor work, paint, server assembly and actual phone hardware.
+- Evidence: `test-evidence/investigation/findings.json`, `profile-findings.json` and `after-findings.json`. Before/after samples are synthetic measurements, not a device-performance guarantee.
+
+## What's new and delivery
+
+- PASS: `scripts/check-update-notice.mjs` at desktop/phone sizes with six release highlights, acknowledgement, Settings reopening, enabled/disabled announcements and older-host fallbacks. Updated desktop/mobile screenshots in `test-evidence/update-notice/` were visually inspected.
+- Package and announcement remain 0.2.0, revision `2026-12-workshop-02`; the two fixes were added to the same curated announcement without resetting acknowledgements.
+- Intended files for this change: `src/frontend.ts`, `src/workshop-core.ts`, `src/agent-workspace.ts`, reference activation refresh in `src/reference-view.ts`, `src/update-notice.ts`, new `test/prompt-analysis.test.ts`, new `scripts/check-fullscreen-editing.mjs`, relevant existing browser/layout checks, README/CHANGELOG/MANIFEST/this report and rebuilt distribution bundles. Earlier reference, agent and notice work remains intact.
+- Rollback: reverse only this fullscreen/cache/deferred-presentation/manual-edit optimization and its added tests/script, restore the previous release-highlight list if desired, then rebuild. Use MANIFEST.md for the cumulative source inventory; no destructive installer, branch change or commit was made.
+- NOT RUN: live Lumiverse integration, a physical phone/keyboard, PWA or WebKit device testing. The host's real keyboard reporting and native editor rendering remain external factors.
+
+# What's new announcement verification — 2026-12-02
+
+- PASS: `bun run verify` — typecheck, 108 unit tests, rebuilt frontend/backend bundles. `git diff --check` reports no whitespace errors.
+- PASS: `scripts/check-update-notice.mjs` in headless Chromium at 1440×900 and 390×844 with synthetic Spindle/account storage. Covers no startup announcement; automatic first workspace entry; displayed version/highlights; centered responsive geometry; fixed header/footer with scrolling highlights; keyboard autofocus/Escape and focus return; Close without acknowledgement; suppression for the current frontend session; saved acknowledgement across reload; Settings reopening without a mounted workspace; old revisions; save failure/retry; no preset writes; teardown.
+- PASS: disabled automatic announcements issue no status request and remain manually reopenable. Missing frontend UUID capability produces an explicit incompatibility message with no UUID fallback or notice-storage request. Unsupported Settings registration retains the header shortcut.
+- PASS: `test/update-notice.test.ts` verifies authenticated per-account scope, forged frontend account rejection by design, store restart, old revisions, invalid messages, corrupt preferences and storage failures without false acknowledgement.
+- PASS: existing `scripts/check-agent-workspace.mjs` regression at desktop/mobile dimensions after adding the shared header action and Settings registration.
+- Evidence: `test-evidence/update-notice/workshop-whats-new-1440.png` and `workshop-whats-new-390.png`. Both responsive layouts were visually inspected; the mobile layout was corrected to keep header and acknowledgement visible while content scrolls.
+- NOT RUN: live Lumiverse account/provider integration, real multi-browser account synchronization, physical mobile/PWA tests, or installing this release. Browser tests use synthetic host APIs and storage; actual persistence uses Spindle account-scoped userStorage.
+- Configuration: `src/update-notice.ts`, revision `2026-12-workshop-02`, display version `0.2.0`; package.json and spindle.json are also `0.2.0` as requested. Subsequent package changes alone never change announcement acknowledgement.
+- Intended feature files: new `src/update-notice.ts`, `src/update-notice-backend.ts`, `src/update-notice-view.ts`, `test/update-notice.test.ts`, `scripts/check-update-notice.mjs`; integration in `src/backend.ts`, `src/frontend.ts`, `scripts/workshop-fixture.mjs`; version metadata, README, CHANGELOG, MANIFEST, this report, and rebuilt distribution bundles. Full cumulative source inventory is in MANIFEST.md.
+- Rollback: remove notice integration/Settings registration and the added notice modules/tests/script, restore prior package/manifest version strings if desired, then rebuild. Preserve the earlier reference-comparison and agent-mode changes. To stop only automatic announcements, set `UPDATE_NOTICE.enabled` to false and rebuild; existing acknowledgements remain intact. No Studio/core files, host presets, Git branches or commits were changed.
+
+# Agent mode controls verification — 2026-12-02
+
+- PASS: `bun run verify` — typecheck, 104 unit tests, synchronized frontend/backend builds.
+- PASS: `node scripts/check-agent-workspace.mjs` — headless Chromium with synthetic host/provider fixtures at 1440×900 and 390×844. Checks Preview collapsed on entry; navigation, assistant and preview resizing; keyboard resizing; restoring side-preview layout on exit; centered leave dialog on both viewports; thinking-box visibility; elapsed-time updates; cumulative reported token totals; Stop, retry, stale-result rejection, Apply/backup confirmation, unload and remount. The fixture exercises the streaming API; unit tests cover older non-streaming hosts.
+- PASS: backend fixture completes 13 model rounds and 48 tool calls, beyond both former caps; verifies token totals, unavailable usage, streamed thinking before completion, provider continuation signatures, and cancellation of pending streams without late staging.
+- Evidence: `test-evidence/agent-mode/` contains synthetic desktop/mobile screenshots, including centered dialogs and an active thinking box. Dialog screenshots and desktop thinking screenshot were visually inspected.
+- NOT RUN: live Lumiverse/provider integration, physical mobile/touch or PWA tests. Provider/host limits remain outside Workshop's control. Token counts update at completed responses and may be unavailable/partial when omitted by the provider.
+- Intended files for this change: `src/agent-backend.ts`, `src/agent-workspace.ts`, new `src/agent-resizer.ts`, agent-mode portions of `src/frontend.ts`, `test/agent.test.ts`, `scripts/check-agent-workspace.mjs`, `scripts/workshop-fixture.mjs`, `README.md`, this report, and rebuilt `dist/backend.js` / `dist/frontend.js`.
+- Rollback: reverse only these agent-mode edits and remove the added resizer module, then rebuild. Preserve the earlier reference-preset comparison changes in shared files. No host preset, configuration, branch or commit was changed.
+
 # Manage prompts verification
 
 - `bun run verify`: typecheck, unit tests, and extension build.

@@ -96,14 +96,25 @@ test('provider failures never return partially edited snapshots', async () => {
   expect(output.at(-1)?.error).toContain('provider failed')
   expect(output.at(-1)?.preset).toBeUndefined()
 })
-test('step limit stops repeated tool calls without exposing a partial draft', async () => {
-  let calls = 0
-  const { coordinator, output } = fixture(async () => ({ content: '', tool_calls: [{ name: 'preset_modify_block', args: { name: 'one', content: `partial ${++calls}` }, call_id: `call${calls}` }] }))
+test('agent completes beyond the former round and tool-call limits and totals real usage', async () => {
+  let rounds = 0
+  const { coordinator, output } = fixture(async () => ++rounds <= 12 ? {
+    usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    tool_calls: Array.from({ length: 4 }, (_, i) => ({ name: 'preset_show_block', args: { name: 'one' }, call_id: `call-${rounds}-${i}` })),
+  } : { content: 'Finished all rounds.', usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } })
   await coordinator.handle(request(), 'user')
-  expect(calls).toBe(8)
-  expect(output.at(-1)?.error).toContain('step limit')
-  expect(output.at(-1)?.preset).toBeUndefined()
+  expect(rounds).toBe(13)
+  expect(output.at(-1)?.error).toBeUndefined()
+  expect(output.at(-1)?.preset).toEqual(preset())
+  expect(output.filter(p => p.type === 'workshop:agent-usage').at(-1)?.usage).toEqual({ input: 130, output: 65, total: 195, rounds: 13, calls: 48, incomplete: false })
 })
+
+test('missing usage stays explicitly incomplete without estimating tokens', async () => {
+  const { coordinator, output } = fixture(async () => ({ content: 'Done' }))
+  await coordinator.handle(request(), 'user')
+  expect(output.find(p => p.type === 'workshop:agent-usage')?.usage).toMatchObject({ total: 0, incomplete: true })
+})
+
 test('an unavailable optional MCP discovery falls back to local tools', async () => {
   const output: AgentResponse[] = []
   const coordinator = new WorkshopAgentCoordinator({ connections: { get: async (id: string) => ({ id, model: 'model' }) }, generate: { raw: async () => ({ content: 'Built-in tools ready.' }) }, mcp: { servers: { connect: async () => { throw Error('Offline') } } }, sendToFrontend: (p: AgentResponse) => output.push(p) } as never)
@@ -184,4 +195,43 @@ test('macro documentation reaches provider tool continuation and is guidance in 
   expect(JSON.stringify(inputs[1].messages!.at(-1))).toContain('Lumi GET /api/v1/macros')
   expect(output.at(-1)?.preset).toEqual(source.preset)
   expect(remoteCalls).toEqual([])
+})
+
+test('streamed thinking arrives before completion and native continuation fields survive', async () => {
+  const output: AgentResponse[] = [], inputs: GenerationRequestDTO[] = []
+  const coordinator = new WorkshopAgentCoordinator({
+    connections: { get: async (id: string) => ({ id, model: 'model' }) },
+    generate: { async *rawStream(input: GenerationRequestDTO) {
+      inputs.push(structuredClone({ ...input, signal: undefined }))
+      yield { type: 'reasoning', token: 'Visible thinking' }
+      expect(output.at(-1)?.type).toBe('workshop:agent-thinking')
+      yield { type: 'done', content: 'Done', reasoning: 'Visible thinking', thinking_blocks: [{ type: 'thinking', thinking: 'Visible thinking', signature: 'native-signature' }], reasoning_details: [{ opaque: 'native-details' }],
+        usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+        ...(inputs.length === 1 ? { tool_calls: [{ name: 'preset_show_block', args: { name: 'one' }, call_id: 'read', thought_signature: 'tool-signature' }] } : {}),
+      }
+    }, raw: async () => { throw Error('Unexpected non-streaming fallback') } },
+    sendToFrontend: (p: AgentResponse) => output.push(p),
+  } as never)
+  await coordinator.handle(request(), 'user')
+  expect(output.filter(p => p.type === 'workshop:agent-thinking').map(p => p.content)).toEqual(['Visible thinking', 'Visible thinking'])
+  expect(inputs[1].messages!.at(-2)?.thinking_blocks?.[0].signature).toBe('native-signature')
+  expect(inputs[1].messages!.at(-2)?.reasoning_details).toEqual([{ opaque: 'native-details' }])
+  expect(JSON.stringify(inputs[1].messages!.at(-2))).toContain('tool-signature')
+  expect(output.filter(p => p.type === 'workshop:agent-usage').at(-1)?.usage?.total).toBe(10)
+})
+
+test('Stop interrupts a pending stream and never emits its late completion', async () => {
+  let release!: () => void, ready!: () => void
+  const started = new Promise<void>(resolve => { ready = resolve }), output: AgentResponse[] = []
+  const coordinator = new WorkshopAgentCoordinator({
+    connections: { get: async (id: string) => ({ id, model: 'model' }) },
+    generate: { async *rawStream() {
+      ready(); await new Promise<void>(resolve => { release = resolve })
+      yield { type: 'done', content: 'late completion' }
+    } }, sendToFrontend: (p: AgentResponse) => output.push(p),
+  } as never)
+  const pending = coordinator.handle(request(), 'user'); await started
+  await coordinator.handle({ type: 'workshop:agent-cancel', requestId: 'run' }, 'user')
+  await pending; release()
+  expect(output).toEqual([])
 })

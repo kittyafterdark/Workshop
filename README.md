@@ -155,7 +155,9 @@ The current tools do not edit locked prompts or locked categories, create/rename
 
 The review card lists added, edited, reordered and removed prompts, with line diffs and settings changes such as role, depth and category. **Open prompt** jumps to an affected prompt. Diffs compare the actual drafts before and after the run; tools still send complete replacement content, without requiring a patch format. Long diffs can reveal the remaining lines on demand.
 
-Replies support Markdown. **Thinking** shows reasoning the provider returns after each generation call; it is not a live token stream. Expand **Tool activity** to inspect completed or rejected calls. **Retry last request** resends a failed instruction using the current draft, connection and model, while preserving the next message you've typed.
+Replies support Markdown. An open **Thinking** box appears when a run starts and streams thinking text when the host supports streaming; older hosts show it after each generation call. Connections that return no thinking text say so. The run counter shows elapsed time, cumulative provider-reported tokens, completed rounds and tool calls. Usage updates after each completed model response; missing usage is labeled as unavailable or partial. Workshop imposes no round count, tool-call count or overall run timeout; **Stop** cancels the run. Provider and host limits still apply. Expand **Tool activity** to inspect completed or rejected calls. **Retry last request** resends a failed instruction using the current draft, connection and model, while preserving the next message you've typed.
+
+Agent mode starts with **Preview collapsed**. Drag the desktop dividers to resize prompt navigation and the editor/assistant panels; the vertical dividers also support Left/Right arrow keys (Shift for larger steps). Expand Preview to use its existing height divider.
 
 Leaving agent mode asks whether to keep drafts in Workshop, discard unsynced edits, or stay. Kept agent drafts still need confirmation on Apply. The conversation lasts only for the current agent session.
 
@@ -198,3 +200,33 @@ node scripts/check-reference-view.mjs
 Set `PLAYWRIGHT_MODULE` to an absolute path to Playwright's `index.mjs` if it is installed outside this project. The fixtures use mocked host components, storage and providers, and cover desktop/mobile interaction without modifying personal presets or calling a live model.
 
 See the [changelog](CHANGELOG.md) for release history.
+
+### Reference preset comparison
+
+In the read-only Reference pane, choose a saved preset and select **Compare with current draft**. Deletions show the saved reference; additions show the current Workshop draft, including unsynced edits. Use **Previous change**, **Next change**, or the changed-prompt selector to navigate. Expand the selected change to inspect highlighted content and metadata; large diffs offer a button to show remaining lines. **Read reference** returns to the original reader.
+
+Blocks match by exact ID first, then unique exact name. Ambiguous names with different IDs remain separate additions/deletions. Comparison includes prompt content, order and exposed block metadata; preset settings and variable definitions are excluded. This is read-only and does not apply either preset.
+
+## Release announcements
+
+Workshop **0.2.0** includes curated release highlights for preset comparison and the agent workspace updates. A **What's new** dialog opens when you first enter Workshop after a designated announcement; Lumiverse startup alone never opens it. **Got it!** saves acknowledgement through Spindle's per-account storage, including across browsers. **Close** or Escape dismisses it for the current frontend session without marking it read. Storage problems are shown in the dialog and never prevent closing it or using Workshop.
+
+Reopen from **Settings → Workshop → What's new**, or the sparkle button in Workshop's header. On older hosts without extension settings tabs, the header shortcut remains available. The dialog follows Lumiverse theme tokens and keeps its header and acknowledgement visible while long release notes scroll.
+
+To curate a future announcement, edit `UPDATE_NOTICE` in `src/update-notice.ts`: set `version`, `title`, `introduction` and `sections`, then change `revision` only when the notice should appear again. `enabled: false` disables automatic announcements while manual reopening remains available. Package hotfixes do not affect acknowledgement unless the announcement revision changes. This release uses `2026-12-workshop-02` and displays `0.2.0`.
+
+Acknowledgement is stored as `lastSeenUpdateNotice` in `preferences/update-notice.json`, scoped by the authenticated backend account. Notice request IDs use the host frontend UUID helper with `frontend-uuid-v1` capability detection. A missing capability is reported explicitly; there is no fallback generator.
+
+## Fullscreen and editing performance
+
+Workshop maintains fullscreen sizing when Spindle refreshes modal geometry, including desktop resizing and keyboard viewport changes. It follows the host's scaled viewport and safe-top variables; it does not replace the host's keyboard/safe-area policy. The scoped sizing observer is disconnected before modal styles are restored.
+
+Draft text and Apply status update immediately. Prompt/variable presentation is coalesced over a short interval; closed drawers defer their DOM work until opened, and unchanged prompt macro analysis is reused. This keeps navigation, Save, Apply and backups current without rebuilding hidden panels on every keystroke. Agent manual edits stage only the affected prompt; the context inspector prepares its JSON on opening and releases it when closed.
+
+The 0.2.0 What's new announcement includes **Fullscreen that stays put** and **Lighter editing on mobile**. Its revision stays `2026-12-workshop-02`, alongside the other highlights for this release.
+
+## Reference reader and comparison layout
+
+The Reference preset selector shares one compact toolbar with **Read / Compare**. Refresh remains in the preview panel toolbar. Read mode keeps searchable prompt sections and a copy action; Compare hides the reader search, uses one changed-prompt selector with previous/next arrows and a position counter, and displays one wrapped inline diff. Line numbers and addition/deletion markers remain aligned while long lines and unbroken macros wrap.
+
+Metadata is available through a compact disclosure. Long changes initially render up to 500 displayed rows; **Show remaining lines** reveals the rest. Comparison includes unsynced text in the native editor and retains the current position through refresh. On narrow screens the reader sections stack above the document; touch controls use larger targets. Diff wrapping is automatic, preserving the original text for comparison and copying.

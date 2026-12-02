@@ -1,3 +1,4 @@
+import { agentResizer } from './agent-resizer.js'
 import { uuid } from './uuid.js'
 import { renderAgentMarkdown } from './agent-markdown.js'
 import { agentBlockChanges } from './agent-changes.js'
@@ -36,13 +37,13 @@ export const AGENT_CSS = `
 .workshop-shell .workshop-header {grid-template-columns:auto minmax(0,1fr) auto}
 .workshop-shell.agent-mode .workshop-body {display:none!important}
 .workshop-shell.agent-mode .workshop-mobile-only,.workshop-shell.agent-mode [data-action="backups"],.workshop-shell.agent-mode [data-action="preview-layout"] {display:none!important}
-.workshop-agent {min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(80px,26%);overflow:hidden;grid-row:2}
+.workshop-agent {min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) 5px minmax(80px,min(60%,var(--wk-preview-height,260px)));overflow:hidden;grid-row:2}
 .has-draft-error .workshop-agent {grid-row:3}
-.workshop-shell.agent-mode .workshop-preview {grid-column:1;grid-row:2;border-left:0;min-height:0}
-.workshop-shell.agent-mode.preview-collapsed .workshop-agent {grid-template-rows:minmax(0,1fr) 38px}
-.workshop-agent-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,42%);min-height:0;min-width:0}
+.workshop-shell.agent-mode .workshop-preview {grid-column:1;grid-row:3;border-left:0;min-height:0}
+.workshop-shell.agent-mode.preview-collapsed .workshop-agent {grid-template-rows:minmax(0,1fr) 0 38px}
+.workshop-agent-columns {display:grid;grid-template-columns:minmax(0,1fr) 5px minmax(320px,min(65%,var(--wk-agent-chat,42%)));min-height:0;min-width:0}
 .workshop-agent-prompt {position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0;overflow:hidden}
-.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(180px,30%) minmax(0,1fr)}
+.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(150px,min(50%,var(--wk-agent-nav,240px))) 5px minmax(0,1fr)}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left {position:static;grid-column:1;grid-row:1;width:auto!important;transform:none;box-shadow:none;visibility:visible!important}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left[hidden] {display:none!important}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left .workshop-rail-title,
@@ -132,10 +133,18 @@ export const AGENT_CSS = `
 .workshop-agent-nav-toggle {flex:0 0 auto;width:32px;height:32px;display:grid;place-items:center}
 .workshop-agent button:focus-visible,.workshop-agent summary:focus-visible {outline:2px solid var(--lumiverse-primary,#a3a0e5);outline-offset:3px}
 .workshop-agent-sr-only {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.workshop-agent-exit {max-width:min(440px,calc(100vw - 32px));border:1px solid var(--lumiverse-border);border-radius:12px;padding:22px;background:var(--lumiverse-bg,#17171e);color:var(--lumiverse-text,#eee)}
+.workshop-agent-exit {position:fixed;inset:0;margin:auto;max-height:calc(100dvh - 32px);overflow:auto;max-width:min(440px,calc(100vw - 32px));border:1px solid var(--lumiverse-border);border-radius:12px;padding:22px;background:var(--lumiverse-bg,#17171e);color:var(--lumiverse-text,#eee)}
 .workshop-agent-exit::backdrop {background:rgba(0,0,0,.65)}.workshop-agent-exit h2 {font-size:17px}.workshop-agent-exit p {font-size:13px;line-height:1.5}.workshop-agent-exit button {margin:6px 5px 0 0}
-@media(max-width:1100px){.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(0,1fr)}.workshop-shell.agent-mode .workshop-agent-prompt.navigation-open .workshop-rail.left {position:absolute;inset:0 auto 0 0;width:min(85%,300px)!important;z-index:2;box-shadow:8px 0 24px rgba(0,0,0,.3)}}
+.workshop-agent-resizer {position:relative;min-width:5px;cursor:col-resize;touch-action:none;z-index:3;background:transparent}
+.workshop-agent-resizer:hover,.workshop-agent-resizer.is-dragging,.workshop-agent-resizer:focus-visible {background:var(--lumiverse-primary-025,rgba(255,255,255,.18));outline:0}
+.workshop-agent-nav-resizer {display:none;grid-column:2;grid-row:1}
+.workshop-agent-prompt.navigation-open .workshop-agent-nav-resizer {display:block}
+.workshop-shell.agent-mode:not(.preview-collapsed) .workshop-preview-resizer {grid-column:1;grid-row:2;cursor:row-resize}
+.workshop-shell.agent-mode:not(.preview-collapsed) .workshop-preview-resizer::after {inset:2px 0}
+.workshop-agent-metrics {font:11px/1.5 var(--lumiverse-font-mono,monospace);color:var(--lumiverse-text-muted);overflow-wrap:anywhere}
+@media(max-width:1100px){.workshop-agent-prompt.navigation-open .workshop-agent-nav-resizer {display:none}.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(0,1fr)}.workshop-shell.agent-mode .workshop-agent-prompt.navigation-open .workshop-rail.left {position:absolute;inset:0 auto 0 0;width:min(85%,300px)!important;z-index:2;box-shadow:8px 0 24px rgba(0,0,0,.3)}}
 @media(max-width:900px){
+ .workshop-agent-chat-resizer {display:none}
  .workshop-agent-columns {grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;overflow:auto}
  .workshop-agent .workshop-agent-content {flex:none;min-height:0}
  .workshop-agent .workshop-preview-label,.workshop-agent .workshop-preview-status,.workshop-agent [data-action="preview-entries-collapse"] {display:none}
@@ -145,7 +154,7 @@ export const AGENT_CSS = `
  .workshop-agent [data-agent="content"] {height:230px;flex:none}
  .workshop-agent-settings {grid-template-columns:1fr;padding:14px}
  .workshop-agent-chat-footer {padding:0 14px 14px}
- .workshop-agent {grid-template-rows:minmax(0,1fr) 150px}
+ .workshop-agent {grid-template-rows:minmax(0,1fr) 5px minmax(80px,min(50%,var(--wk-preview-height,150px)))}
  .workshop-shell.agent-mode .workshop-header-brand {display:none}
 }
 `
@@ -165,7 +174,10 @@ export class AgentWorkspace {
   private request: { id: string; fingerprint: string; instruction: string; before: PromptBlockDTO[]; history: Array<{ role: 'user' | 'assistant'; content: string }> } | null = null
   private history: Array<{ role: 'user' | 'assistant'; content: string }> = []
   private unsubscribe: () => void
-  private timer: ReturnType<typeof setTimeout> | null = null
+  private timer: ReturnType<typeof setInterval> | null = null
+  private startedAt = 0
+  private usage: AgentResponse['usage']
+  private resizeCleanups: Array<() => void> = []
   private configId = uuid()
   private disposed = false
   private modelFetch: AbortController | null = null
@@ -177,6 +189,8 @@ export class AgentWorkspace {
   private finishExit: ((choice: 'keep' | 'discard' | null) => void) | null = null
   constructor(private readonly ctx: SpindleFrontendContext, private readonly options: {
     snapshot: () => SpindlePresetEditorDraft
+    blocks: () => PromptBlockDTO[]
+    editContent: (id: string, content: string) => void
     context: () => AgentContext
     stage: (preset: SpindlePresetEditorDraft, baseline: string) => void
     navigation: HTMLElement
@@ -186,7 +200,27 @@ export class AgentWorkspace {
     this.element.className = 'workshop-agent'
     this.element.setAttribute('aria-label', 'Agent workspace')
     const fieldId = uuid()
-    this.element.innerHTML = `<div class="workshop-agent-columns"><div class="workshop-agent-prompt"><section class="workshop-agent-editor" aria-label="Draft prompt editor"><div class="workshop-agent-editor-heading"><button class="workshop-text-button workshop-agent-nav-toggle" type="button" data-agent="prompts" aria-controls="${fieldId}-prompts" aria-expanded="false" aria-label="Open agent prompts">${AGENT_ICONS.sidebar}</button><h2>Prompt draft</h2></div><p>All edits stay local until Apply.</p><p class="workshop-agent-block-name" data-agent="block-name"></p><label class="workshop-agent-content">Draft content<textarea data-agent="content" spellcheck="false"></textarea></label><details><summary>Inspect mounted context</summary><p>Includes current values, preview mocks, diagnostics, settings and regex metadata. Only this mounted preset is available to the agent.</p><pre data-agent="context"></pre></details></section></div><section class="workshop-agent-chat" aria-label="Preset assistant"><div class="workshop-agent-settings"><div><label for="${fieldId}-connection">Lumi connection</label><select id="${fieldId}-connection" data-agent="connection"><option value="">Loading connections…</option></select></div><div><label for="${fieldId}-model">Model</label><div class="workshop-agent-model-control"><input id="${fieldId}-model" data-agent="model" list="${fieldId}-models" placeholder="Connection default" maxlength="500" autocomplete="off"><datalist id="${fieldId}-models" data-agent="models"></datalist><button type="button" class="workshop-text-button" data-agent="refresh-models" aria-label="Refresh models" title="Refresh models">${AGENT_ICONS.refresh}</button></div><span class="workshop-agent-model-status" data-agent="model-status" role="status"></span></div><p>Use the connection default, or enter a model ID. Edits stay local until Apply.</p></div><div class="workshop-agent-log" data-agent="log" aria-label="Conversation"></div><div class="workshop-agent-chat-footer"><details class="workshop-agent-tools"><summary>Tool activity</summary><div class="workshop-agent-tools-body"><pre data-agent="activity"></pre><details class="workshop-agent-compatibility"><summary>PresetTools compatibility</summary><label for="${fieldId}-server">PresetTools compatibility</label><select id="${fieldId}-server" data-agent="server"><option value="">Built-in tools</option></select></details></div></details><div class="workshop-agent-status" data-agent="status" role="status"></div><button type="button" class="workshop-text-button" data-agent="retry" hidden>Retry last request</button><form class="workshop-agent-composer"><label class="workshop-agent-sr-only" for="${fieldId}-instruction">Ask the preset assistant</label><textarea id="${fieldId}-instruction" data-agent="instruction" rows="2" placeholder="Review diagnostics, or describe an edit…" required maxlength="30000"></textarea><button class="workshop-agent-send" type="submit" data-agent="send" aria-label="Send" title="Send" disabled>${AGENT_ICONS.send}</button></form></div></section></div>`
+    this.element.innerHTML = `<div class="workshop-agent-columns"><div class="workshop-agent-prompt"><section class="workshop-agent-editor" aria-label="Draft prompt editor"><div class="workshop-agent-editor-heading"><button class="workshop-text-button workshop-agent-nav-toggle" type="button" data-agent="prompts" aria-controls="${fieldId}-prompts" aria-expanded="false" aria-label="Open agent prompts">${AGENT_ICONS.sidebar}</button><h2>Prompt draft</h2></div><p>All edits stay local until Apply.</p><p class="workshop-agent-block-name" data-agent="block-name"></p><label class="workshop-agent-content">Draft content<textarea data-agent="content" spellcheck="false"></textarea></label><details><summary>Inspect mounted context</summary><p>Includes current values, preview mocks, diagnostics, settings and regex metadata. Only this mounted preset is available to the agent.</p><pre data-agent="context"></pre></details></section><div class="workshop-agent-resizer workshop-agent-nav-resizer" role="separator" aria-label="Resize agent prompt navigation" aria-orientation="vertical" tabindex="0"></div></div><div class="workshop-agent-resizer workshop-agent-chat-resizer" role="separator" aria-label="Resize agent editor and assistant" aria-orientation="vertical" tabindex="0"></div><section class="workshop-agent-chat" aria-label="Preset assistant"><div class="workshop-agent-settings"><div><label for="${fieldId}-connection">Lumi connection</label><select id="${fieldId}-connection" data-agent="connection"><option value="">Loading connections…</option></select></div><div><label for="${fieldId}-model">Model</label><div class="workshop-agent-model-control"><input id="${fieldId}-model" data-agent="model" list="${fieldId}-models" placeholder="Connection default" maxlength="500" autocomplete="off"><datalist id="${fieldId}-models" data-agent="models"></datalist><button type="button" class="workshop-text-button" data-agent="refresh-models" aria-label="Refresh models" title="Refresh models">${AGENT_ICONS.refresh}</button></div><span class="workshop-agent-model-status" data-agent="model-status" role="status"></span></div><p>Use the connection default, or enter a model ID. Edits stay local until Apply.</p></div><div class="workshop-agent-log" data-agent="log" aria-label="Conversation"></div><div class="workshop-agent-chat-footer"><details class="workshop-agent-tools"><summary>Tool activity</summary><div class="workshop-agent-tools-body"><pre data-agent="activity"></pre><details class="workshop-agent-compatibility"><summary>PresetTools compatibility</summary><label for="${fieldId}-server">PresetTools compatibility</label><select id="${fieldId}-server" data-agent="server"><option value="">Built-in tools</option></select></details></div></details><div class="workshop-agent-metrics" data-agent="metrics" aria-label="Agent run elapsed time and token usage">No run yet</div><div class="workshop-agent-status" data-agent="status" role="status"></div><button type="button" class="workshop-text-button" data-agent="retry" hidden>Retry last request</button><form class="workshop-agent-composer"><label class="workshop-agent-sr-only" for="${fieldId}-instruction">Ask the preset assistant</label><textarea id="${fieldId}-instruction" data-agent="instruction" rows="2" placeholder="Review diagnostics, or describe an edit…" required maxlength="30000"></textarea><button class="workshop-agent-send" type="submit" data-agent="send" aria-label="Send" title="Send" disabled>${AGENT_ICONS.send}</button></form></div></section></div>`
+    const columns = this.element.querySelector<HTMLElement>('.workshop-agent-columns')!
+    const prompt = this.element.querySelector<HTMLElement>('.workshop-agent-prompt')!
+    const chatHandle = this.element.querySelector<HTMLElement>('.workshop-agent-chat-resizer')!
+    const navHandle = this.element.querySelector<HTMLElement>('.workshop-agent-nav-resizer')!
+    const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value))
+    this.resizeCleanups.push(agentResizer(chatHandle, {
+      read: () => prompt.getBoundingClientRect().width,
+      write: value => {
+        const width = columns.clientWidth, editor = clamp(value, 260, width - 325)
+        this.element.style.setProperty('--wk-agent-chat', `${width - editor - 5}px`)
+        chatHandle.setAttribute('aria-valuenow', String(Math.round(editor)))
+      }, enabled: () => window.innerWidth > 900,
+    }), agentResizer(navHandle, {
+      read: () => options.navigation.getBoundingClientRect().width,
+      write: value => {
+        const size = clamp(value, 150, prompt.clientWidth / 2)
+        this.element.style.setProperty('--wk-agent-nav', `${size}px`)
+        navHandle.setAttribute('aria-valuenow', String(Math.round(size)))
+      }, enabled: () => this.navigationOpen && window.innerWidth > 1100,
+    }))
     const navigation = options.navigation
     this.navigationHome = { parent: navigation.parentNode!, next: navigation.nextSibling, id: navigation.id, label: navigation.getAttribute('aria-label'), hidden: navigation.hidden, buttonLabel: navigation.querySelector('[data-action="left"]')!.getAttribute('aria-label') }
     navigation.id = `${fieldId}-prompts`
@@ -204,11 +238,8 @@ export class AgentWorkspace {
     this.button('retry').addEventListener('click', () => { if (this.failedInstruction) this.run(this.failedInstruction) })
     this.area('content').addEventListener('input', () => {
       try {
-        const preset = options.snapshot(), baseline = presetFingerprint(preset)
-        const block = preset.blocks.find(b => b.id === this.selectedId)
-        if (!block || block.isLocked || preset.blocks.filter(b => b.id === block.id).length !== 1) throw Error('This prompt cannot be edited.')
-        block.content = this.area('content').value
-        options.stage(preset, baseline)
+        if (!this.selectedId) throw Error('Choose a prompt first.')
+        options.editContent(this.selectedId, this.area('content').value)
       } catch (error) { this.status(error instanceof Error ? error.message : 'Could not stage this edit.') }
     })
     this.element.querySelector('form')!.addEventListener('submit', e => { e.preventDefault(); if (this.busy) this.cancel(); else this.run() })
@@ -216,6 +247,7 @@ export class AgentWorkspace {
     this.area('instruction').addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !this.busy) { e.preventDefault(); this.run() }
     })
+    this.element.querySelector('[data-agent="context"]')!.closest('details')!.addEventListener('toggle', () => this.refreshContext())
     this.refresh()
     ctx.sendToBackend({ type: 'workshop:agent-config', requestId: this.configId })
   }
@@ -267,7 +299,7 @@ export class AgentWorkspace {
     send.setAttribute('aria-label', this.busy ? 'Stop' : 'Send')
     send.title = this.busy ? 'Stop' : 'Send'
     send.innerHTML = this.busy ? AGENT_ICONS.stop : AGENT_ICONS.send
-    this.area('content').readOnly = this.busy || !!this.options.snapshot().blocks.find(b => b.id === this.selectedId)?.isLocked
+    this.area('content').readOnly = this.busy || !!this.options.blocks().find(b => b.id === this.selectedId)?.isLocked
     this.button('refresh-models').disabled = this.busy || !!this.modelFetch || !this.select('connection').value
     this.modelInput().disabled = this.busy || !this.select('connection').value
     this.select('connection').disabled = this.busy
@@ -284,17 +316,25 @@ export class AgentWorkspace {
   }
   refresh(): void {
     if (this.disposed) return
-    const preset = this.options.snapshot()
-    if (!preset.blocks.some(b => b.id === this.selectedId)) {
-      this.selectedId = (preset.blocks.find(b => b.marker !== 'category') ?? preset.blocks[0])?.id ?? null
+    const blocks = this.options.blocks()
+    if (!blocks.some(b => b.id === this.selectedId)) {
+      this.selectedId = (blocks.find(b => b.marker !== 'category') ?? blocks[0])?.id ?? null
       if (this.element.isConnected) this.options.onSelection(this.selectedId)
     }
     this.renderContent()
-    this.element.querySelector('[data-agent="context"]')!.textContent = JSON.stringify({ preset, ...this.options.context() }, null, 2)
-    this.updateControls()
+    this.refreshContext()
   }
+  private refreshContext(): void {
+    const context = this.element.querySelector<HTMLElement>('[data-agent="context"]')!
+    if (!(context.closest('details') as HTMLDetailsElement).open) {
+      if (context.textContent) context.textContent = ''
+      return
+    }
+    context.textContent = JSON.stringify({ preset: this.options.snapshot(), ...this.options.context() }, null, 2)
+  }
+
   private renderContent(): void {
-    const block = this.options.snapshot().blocks.find(b => b.id === this.selectedId)
+    const block = this.options.blocks().find(b => b.id === this.selectedId)
     if (this.area('content').value !== (block?.content ?? '')) this.area('content').value = block?.content ?? ''
     this.area('content').disabled = !block
     this.element.querySelector('[data-agent="block-name"]')!.textContent = block ? `${block.name}${block.isLocked ? ' · Locked' : ''}` : 'Choose a prompt from the sidebar'
@@ -302,7 +342,7 @@ export class AgentWorkspace {
   }
   get selectedBlockId(): string | null { return this.selectedId }
   selectBlock(id: string | null, reveal = false, focus = true): void {
-    if (id && !this.options.snapshot().blocks.some(b => b.id === id)) return
+    if (id && !this.options.blocks().some(b => b.id === id)) return
     this.selectedId = id
     this.renderContent()
     this.options.onSelection(id, reveal)
@@ -321,6 +361,7 @@ export class AgentWorkspace {
     this.button('prompts').setAttribute('aria-expanded', String(open))
     this.button('prompts').setAttribute('aria-label', open ? 'Close agent prompts' : 'Open agent prompts')
     this.button('prompts').title = open ? 'Close prompts' : 'Open prompts'
+    if (open && this.element.isConnected) this.options.onSelection(this.selectedId)
   }
   private resizeComposer(): void {
     const input = this.area('instruction')
@@ -333,16 +374,18 @@ export class AgentWorkspace {
       const preset = this.options.snapshot(), instruction = (retryInstruction ?? this.area('instruction').value).trim()
       this.request = { id: uuid(), fingerprint: presetFingerprint(preset), instruction, before: structuredClone(preset.blocks), history: [...this.history, { role: 'user', content: instruction }] }
       this.failedInstruction = null
-      this.busy = true; this.updateControls(); this.status('Working in a detached draft…')
+      this.busy = true; this.startedAt = Date.now(); this.usage = undefined
+      this.renderMetrics(); this.timer = setInterval(() => this.renderMetrics(), 1000)
+      this.updateControls(); this.status('Working in a detached draft…')
       if (!retryInstruction) this.message('user', instruction)
       // A retry replaces only this failed attempt's reasoning; earlier requests remain visible.
       if (retryInstruction) this.thinking?.parentElement?.remove()
       const thinking = document.createElement('details'), summary = document.createElement('summary')
-      thinking.className = 'workshop-agent-thinking'; thinking.hidden = true; summary.textContent = 'Thinking'
-      this.thinking = document.createElement('pre'); thinking.append(summary, this.thinking)
-      this.element.querySelector('[data-agent="log"]')!.append(thinking)
+      thinking.className = 'workshop-agent-thinking'; thinking.open = true; summary.textContent = 'Thinking'
+      this.thinking = document.createElement('pre'); this.thinking.textContent = 'Waiting for thinking text from the connection…'; thinking.append(summary, this.thinking)
+      const log = this.element.querySelector('[data-agent="log"]')!
+      log.append(thinking); log.scrollTop = log.scrollHeight
       this.element.querySelector('[data-agent="activity"]')!.textContent = ''
-      this.timer = setTimeout(() => this.cancel('Agent timed out. No generated changes were staged.', true), 125000)
       void this.dispatch({ type: 'workshop:agent-run', requestId: this.request.id, connectionId: this.select('connection').value, model: this.modelInput().value.trim(), serverId: this.select('server').value, instruction, history: this.history, preset, context: this.options.context() })
       if (!retryInstruction) this.area('instruction').value = ''
       this.resizeComposer()
@@ -368,16 +411,22 @@ export class AgentWorkspace {
     }
     if (!this.request || p.requestId !== this.request.id) return
     if (p.type === 'workshop:agent-thinking') {
-      if (this.thinking && p.content) { this.thinking.parentElement!.hidden = false; this.thinking.textContent += `${this.thinking.textContent ? '\n\n' : ''}${p.content}` }
+      if (this.thinking && p.content) {
+        if (this.thinking.dataset.received !== 'true') { this.thinking.textContent = ''; this.thinking.dataset.received = 'true' }
+        const follow = this.thinking.scrollTop + this.thinking.clientHeight >= this.thinking.scrollHeight - 24
+        this.thinking.textContent += p.content
+        if (follow) this.thinking.scrollTop = this.thinking.scrollHeight
+      }
       return
     }
+    if (p.type === 'workshop:agent-usage') { this.usage = p.usage; this.renderMetrics(); return }
     if (p.type === 'workshop:agent-progress') {
       this.element.querySelector('[data-agent="activity"]')!.textContent += `${p.content ?? ''}\n`; return
     }
     if (p.type !== 'workshop:agent-result') return
     const request = this.request
     this.request = null; this.busy = false
-    if (this.timer) clearTimeout(this.timer); this.timer = null
+    this.finishMetrics()
     try {
       if (p.error) throw Error(p.error)
       const changes = p.preset ? agentBlockChanges(request.before, p.preset.blocks) : []
@@ -388,7 +437,7 @@ export class AgentWorkspace {
         const primary = changes.find(change => change.kind === 'added') ?? changes.find(change => change.after) ?? changes[0]
         if (primary.after) this.selectBlock(primary.id, true, false)
         const card = renderAgentChanges(changes, primary.id, id => {
-          if (!this.options.snapshot().blocks.some(block => block.id === id)) { this.status('This prompt is no longer in the current draft.'); return }
+          if (!this.options.blocks().some(block => block.id === id)) { this.status('This prompt is no longer in the current draft.'); return }
           this.selectBlock(id, true)
           this.area('content').scrollIntoView({ block: 'nearest' })
         })
@@ -403,11 +452,22 @@ export class AgentWorkspace {
     }
     this.refresh(); this.area('instruction').focus({ preventScroll: true })
   }
+  private renderMetrics(): void {
+    const elapsed = Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000))
+    const u = this.usage
+    this.element.querySelector('[data-agent="metrics"]')!.textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')} elapsed · ${u ? `${u.total.toLocaleString()} tokens${u.incomplete ? ' reported (partial; some usage unavailable)' : ''} · ${u.rounds} rounds · ${u.calls} tool calls` : 'Tokens unavailable until reported by connection'}`
+  }
+  private finishMetrics(): void {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; this.renderMetrics() }
+    if (this.thinking && this.thinking.dataset.received !== 'true') this.thinking.textContent = 'No thinking text was returned by the connection.'
+  }
   cancel(message = 'Stopped. No generated changes were staged.', retry = false): void {
     this.failedInstruction = retry ? this.request?.instruction ?? null : null
-    if (this.request) this.ctx.sendToBackend({ type: 'workshop:agent-cancel', requestId: this.request.id })
+    if (this.request) {
+      try { this.ctx.sendToBackend({ type: 'workshop:agent-cancel', requestId: this.request.id }) } catch { /* Still release local timers and controls if the host disconnects. */ }
+    }
     this.request = null; this.busy = false
-    if (this.timer) clearTimeout(this.timer); this.timer = null
+    this.finishMetrics()
     this.status(message); this.updateControls()
   }
   confirmLeave(): Promise<'keep' | 'discard' | null> {
@@ -415,9 +475,10 @@ export class AgentWorkspace {
     const dialog = document.createElement('dialog'), titleId = `agent-exit-${uuid()}`
     dialog.className = 'workshop-agent-exit'; dialog.setAttribute('aria-labelledby', titleId)
     dialog.innerHTML = `<h2 id="${titleId}">Leave agent mode?</h2><p>Keep drafts returns to Workshop with all local edits intact. Discard removes all unsynced Workshop edits. A running agent will be stopped. Neither option applies changes.</p><button class="workshop-text-button" data-choice="keep">Keep drafts and leave</button><button class="workshop-text-button" data-choice="discard">Discard drafts and leave</button><button class="workshop-text-button" data-choice="stay" autofocus>Stay</button>`
+    const previous = document.activeElement as HTMLElement | null
     this.element.append(dialog); this.exitDialog = dialog
     return new Promise(resolve => {
-      this.finishExit = choice => { dialog.close(); dialog.remove(); this.exitDialog = null; this.finishExit = null; resolve(choice) }
+      this.finishExit = choice => { dialog.close(); dialog.remove(); this.exitDialog = null; this.finishExit = null; if (previous?.isConnected) previous.focus({ preventScroll: true }); resolve(choice) }
       dialog.addEventListener('cancel', e => { e.preventDefault(); this.finishExit?.(null) })
       dialog.addEventListener('click', e => {
         const choice = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-choice]')?.dataset.choice
@@ -427,6 +488,8 @@ export class AgentWorkspace {
     })
   }
   destroy(): void {
+    for (const cleanup of this.resizeCleanups) cleanup()
+    this.resizeCleanups = []
     this.modelFetch?.abort(); this.modelFetch = null
     this.cancel(); this.disposed = true; this.finishExit?.(null); this.unsubscribe()
     const nav = this.options.navigation, home = this.navigationHome

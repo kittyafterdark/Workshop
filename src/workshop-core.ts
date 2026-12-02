@@ -132,11 +132,30 @@ export function describePromptVariableValue(
   return { display: text || 'Empty', resolved: text }
 }
 
-function blockReferenceMap(blocks: readonly PromptBlockDTO[]): Map<string, VariableBlockReference[]> {
+/** Session-owned analysis cache: keep only the latest content for each block ID. */
+export class WorkshopPromptAnalysis {
+  private entries = new Map<string, { content: string; references: PromptVariableReference[] }>()
+  references(block: PromptBlockDTO): PromptVariableReference[] {
+    const content = block.content ?? '', cached = this.entries.get(block.id)
+    if (cached?.content === content) return cached.references
+    const references = parsePromptVariableReferences(content)
+    this.entries.set(block.id, { content, references })
+    return references
+  }
+  stats(block: PromptBlockDTO): { definitions: number; references: number } {
+    return { definitions: block.variables?.length ?? 0, references: new Set(this.references(block).map(ref => ref.name)).size }
+  }
+  prune(blocks: readonly PromptBlockDTO[]): void {
+    const ids = new Set(blocks.map(block => block.id))
+    for (const id of this.entries.keys()) if (!ids.has(id)) this.entries.delete(id)
+  }
+}
+
+function blockReferenceMap(blocks: readonly PromptBlockDTO[], analysis?: WorkshopPromptAnalysis): Map<string, VariableBlockReference[]> {
   const byVariable = new Map<string, Map<string, { blockName: string; count: number; macros: Set<string> }>>()
 
   for (const block of blocks) {
-    for (const reference of parsePromptVariableReferences(block.content ?? '')) {
+    for (const reference of analysis ? analysis.references(block) : parsePromptVariableReferences(block.content ?? '')) {
       let perBlock = byVariable.get(reference.name)
       if (!perBlock) {
         perBlock = new Map()
@@ -163,8 +182,9 @@ function blockReferenceMap(blocks: readonly PromptBlockDTO[]): Map<string, Varia
 export function buildVariableIndex(
   blocks: readonly PromptBlockDTO[],
   promptVariableValues: PromptVariableValuesDTO,
+  analysis?: WorkshopPromptAnalysis,
 ): WorkshopVariableIndex {
-  const refsByVariable = blockReferenceMap(blocks)
+  const refsByVariable = blockReferenceMap(blocks, analysis)
   const definitionsByName = new Map<string, VariableDefinitionRef[]>()
   const blockIdCounts = new Map<string, number>()
   let definitionCount = 0
@@ -268,8 +288,9 @@ export class WorkshopVariableSandbox {
   has(name: string): boolean { return this.overrides.has(name) }
   get size(): number { return this.overrides.size }
 
-  overlay(blocks: readonly PromptBlockDTO[], values: PromptVariableValuesDTO): PromptVariableValuesDTO {
-    const index = buildVariableIndex(blocks, values)
+  overlay(blocks: readonly PromptBlockDTO[], values: PromptVariableValuesDTO, analysis?: WorkshopPromptAnalysis): PromptVariableValuesDTO {
+    if (!this.overrides.size) return { ...values }
+    const index = buildVariableIndex(blocks, values, analysis)
     const result = { ...values }
     for (const [name, override] of this.overrides) {
       const entry = index.byName.get(name)

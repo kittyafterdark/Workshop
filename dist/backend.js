@@ -1,3 +1,53 @@
+// src/update-notice.ts
+var UPDATE_NOTICE = {
+  revision: "2026-12-workshop-02",
+  version: "0.2.0",
+  enabled: true,
+  title: "More room to compare. More freedom to edit.",
+  introduction: "Here's what we've been working on since your last visit.",
+  sections: [
+    { icon: "compare", title: "Preset differences at a glance", description: "Load a saved preset in the read-only Reference pane and compare it with your current draft. Wrapped additions and deletions, metadata changes, and compact previous/next navigation make review easier." },
+    { icon: "agent", title: "Let the agent finish the job", description: "Workshop no longer cuts runs short with tool-call, round, or overall time limits. Stop remains available whenever you need it. Your connection and host limits still apply." },
+    { icon: "activity", title: "Follow the work as it happens", description: "An open Thinking box shows text returned by the connection, with streaming when supported. Elapsed time and reported token totals keep each run visible; missing usage is clearly marked." },
+    { icon: "layout", title: "A workspace that fits your flow", description: "Agent mode starts with Preview collapsed. Resize navigation, the editor and assistant, or the expanded Preview with drag handles. Leave and Apply dialogs now open in the center." },
+    { icon: "layout", title: "Fullscreen that stays put", description: "Workshop keeps its fullscreen bounds when the window, keyboard viewport or interface scale changes, while respecting the host’s safe areas." },
+    { icon: "activity", title: "Lighter editing on mobile", description: "Typing no longer rebuilds closed drawers or repeatedly copies the whole preset in agent mode. Prompt analysis is reused, and the context inspector prepares its text only when opened." }
+  ]
+};
+var UPDATE_NOTICE_PATH = "preferences/update-notice.json";
+
+// src/update-notice-backend.ts
+class UpdateNoticeStore {
+  storage;
+  constructor(storage) {
+    this.storage = storage;
+  }
+  async handle(payload, userId) {
+    if (!payload || typeof payload !== "object")
+      return null;
+    const p = payload;
+    if (!["workshop:update-notice-status", "workshop:update-notice-ack"].includes(String(p.type)) || typeof p.requestId !== "string" || !p.requestId || p.requestId.length > 200)
+      return null;
+    const result = { type: "workshop:update-notice-result", requestId: p.requestId };
+    try {
+      if (p.type === "workshop:update-notice-ack") {
+        if (p.revision !== UPDATE_NOTICE.revision)
+          throw Error("Outdated announcement.");
+        await this.storage.write(UPDATE_NOTICE_PATH, JSON.stringify({ lastSeenUpdateNotice: UPDATE_NOTICE.revision }), userId);
+        result.lastSeenUpdateNotice = UPDATE_NOTICE.revision;
+      } else if (await this.storage.exists(UPDATE_NOTICE_PATH, userId)) {
+        const saved = JSON.parse(await this.storage.read(UPDATE_NOTICE_PATH, userId));
+        if (!saved || typeof saved !== "object" || typeof saved.lastSeenUpdateNotice !== "string")
+          throw Error("Invalid announcement preferences.");
+        result.lastSeenUpdateNotice = saved.lastSeenUpdateNotice;
+      }
+    } catch {
+      result.error = p.type === "workshop:update-notice-ack" ? "Could not save your acknowledgement. Try again, or Close to continue; the notice may return next session." : "Could not check your saved acknowledgement. You can still use Workshop.";
+    }
+    return result;
+  }
+}
+
 // src/uuid.ts
 function localUuid() {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
@@ -133,10 +183,10 @@ function describePromptVariableValue(definition, value) {
   const text = String(value ?? "");
   return { display: text || "Empty", resolved: text };
 }
-function blockReferenceMap(blocks) {
+function blockReferenceMap(blocks, analysis) {
   const byVariable = new Map;
   for (const block of blocks) {
-    for (const reference of parsePromptVariableReferences(block.content ?? "")) {
+    for (const reference of analysis ? analysis.references(block) : parsePromptVariableReferences(block.content ?? "")) {
       let perBlock = byVariable.get(reference.name);
       if (!perBlock) {
         perBlock = new Map;
@@ -158,8 +208,8 @@ function blockReferenceMap(blocks) {
     }))
   ]));
 }
-function buildVariableIndex(blocks, promptVariableValues) {
-  const refsByVariable = blockReferenceMap(blocks);
+function buildVariableIndex(blocks, promptVariableValues, analysis) {
+  const refsByVariable = blockReferenceMap(blocks, analysis);
   const definitionsByName = new Map;
   const blockIdCounts = new Map;
   let definitionCount = 0;
@@ -622,8 +672,7 @@ class WorkshopAgentCoordinator {
       if (this.active.get(key) === job && !abort.signal.aborted)
         send(response);
     };
-    const timer = setTimeout(() => abort.abort(), 120000);
-    const aborted = new Promise((_, reject) => abort.signal.addEventListener("abort", () => reject(Error("Agent run cancelled or timed out. No generated changes were staged.")), { once: true }));
+    const aborted = new Promise((_, reject) => abort.signal.addEventListener("abort", () => reject(Error("Agent run cancelled. No generated changes were staged.")), { once: true }));
     aborted.catch(() => {});
     try {
       const request = p;
@@ -659,12 +708,34 @@ class WorkshopAgentCoordinator {
         ...request.history.slice(-12).filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string").map((m) => ({ role: m.role, content: m.content.slice(0, 30000) })),
         { role: "user", content: request.instruction }
       ];
-      let calls = 0;
-      for (let round = 0;round < 8; round++) {
+      const usage = { input: 0, output: 0, total: 0, rounds: 0, calls: 0, incomplete: false };
+      while (true) {
         if (abort.signal.aborted)
           throw Error("Agent run cancelled.");
         const input = { type: "raw", connection_id: request.connectionId, model, userId, messages, tools: AGENT_TOOLS, signal: abort.signal };
-        const raw = await Promise.race([this.api.generate.raw(input), aborted]);
+        let streamedReasoning = false;
+        const generate = async () => {
+          if (typeof this.api.generate.rawStream !== "function")
+            return this.api.generate.raw(input);
+          const stream = this.api.generate.rawStream(input);
+          try {
+            while (true) {
+              const next = await Promise.race([stream.next(), aborted]);
+              if (next.done)
+                throw Error("The connection ended without a completed response.");
+              const chunk = next.value;
+              if (chunk.type === "reasoning" && chunk.token) {
+                streamedReasoning = true;
+                emit({ type: "workshop:agent-thinking", content: chunk.token });
+              }
+              if (chunk.type === "done")
+                return chunk;
+            }
+          } finally {
+            stream.return().catch(() => {});
+          }
+        };
+        const raw = await Promise.race([generate(), aborted]);
         if (abort.signal.aborted || this.active.get(key) !== job)
           return true;
         if (!raw || typeof raw !== "object")
@@ -672,19 +743,34 @@ class WorkshopAgentCoordinator {
         const response = raw;
         if (response.tool_calls !== undefined && (!Array.isArray(response.tool_calls) || response.tool_calls.some((t) => !t || typeof t.name !== "string" || typeof t.call_id !== "string" || !t.call_id) || new Set(response.tool_calls.map((t) => t.call_id)).size !== response.tool_calls.length))
           throw Error("The connection returned invalid tool calls.");
-        if (typeof response.reasoning === "string" && response.reasoning)
+        if (!streamedReasoning && typeof response.reasoning === "string" && response.reasoning)
           emit({ type: "workshop:agent-thinking", content: response.reasoning });
+        usage.rounds++;
+        const valid = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+        const u = response.usage;
+        if (valid(u?.prompt_tokens))
+          usage.input += u.prompt_tokens;
+        if (valid(u?.completion_tokens))
+          usage.output += u.completion_tokens;
+        if (valid(u?.total_tokens))
+          usage.total += u.total_tokens;
+        else if (valid(u?.prompt_tokens) && valid(u?.completion_tokens))
+          usage.total += u.prompt_tokens + u.completion_tokens;
+        else
+          usage.incomplete = true;
+        emit({ type: "workshop:agent-usage", usage: { ...usage } });
         const content = typeof response.content === "string" ? response.content : "";
         if (!response.tool_calls?.length) {
           emit({ type: "workshop:agent-result", content: content || "Finished without a text response.", preset: draft.snapshot() });
           return true;
         }
-        if (!Array.isArray(response.tool_calls) || response.tool_calls.length + calls > 32)
-          throw Error("Tool limit reached. No generated changes were staged.");
         messages.push({ role: "assistant", content: [...content ? [{ type: "text", text: content }] : [], ...response.tool_calls.map((t) => ({ type: "tool_use", id: t.call_id, name: t.name, input: t.args, ...t.thought_signature ? { thought_signature: t.thought_signature } : {} }))], reasoning_content: response.reasoning, thinking_blocks: response.thinking_blocks, reasoning_details: response.reasoning_details });
         const results = [];
         for (const t of response.tool_calls) {
-          calls++;
+          if (abort.signal.aborted)
+            throw Error("Agent run cancelled.");
+          usage.calls++;
+          emit({ type: "workshop:agent-usage", usage: { ...usage } });
           let result, failed = false;
           try {
             if (!t.args || typeof t.args !== "object" || Array.isArray(t.args))
@@ -702,12 +788,10 @@ class WorkshopAgentCoordinator {
         }
         messages.push({ role: "user", content: results });
       }
-      throw Error("Agent step limit reached. No generated changes were staged; ask for a smaller change.");
     } catch (error) {
       if (this.active.get(key) === job)
         send({ type: "workshop:agent-result", error: error instanceof Error ? error.message : "Agent run failed. No generated changes were staged." });
     } finally {
-      clearTimeout(timer);
       if (this.active.get(key) === job)
         this.active.delete(key);
     }
@@ -872,6 +956,7 @@ class BackupManager {
 }
 
 // src/backend.ts
+var updateNotices = new UpdateNoticeStore(spindle.userStorage);
 var previews = new WorkshopPreviewCoordinator({
   assemble: (input, userId) => spindle.assemble(input, userId),
   sendToFrontend: (payload, userId) => spindle.sendToFrontend(payload, userId)
@@ -885,6 +970,13 @@ var prune = () => {
 prune();
 setInterval(prune, 60 * 60 * 1000);
 spindle.onFrontendMessage((payload, userId) => {
+  if (payload && typeof payload === "object" && String(payload.type).startsWith("workshop:update-notice-")) {
+    updateNotices.handle(payload, userId).then((result) => {
+      if (result)
+        spindle.sendToFrontend(result, userId);
+    });
+    return;
+  }
   if (payload && typeof payload === "object" && ["workshop:reference-list", "workshop:reference-get"].includes(String(payload.type))) {
     references.handle(payload, userId);
     return;

@@ -2,6 +2,19 @@
 
 Release history for Workshop. These entries describe behavior at the time of each release; see the [README](README.md) for the current guide.
 
+## 0.2.0 — comparison, agent controls and curated announcements
+
+- Rebuilt Reference with compact Read/Compare controls, one change navigator and a dedicated inline diff. Long lines wrap; duplicate refresh buttons, repeated change headings and nested agent-review cards are removed. Reader search is hidden correctly in Compare, native unsynced text is included, and refresh retains the selected change.
+
+- Fullscreen bounds remain authoritative when the host refreshes modal dimensions after desktop resize, UI scale or keyboard viewport changes; scoped style enforcement stops on teardown.
+- Prompt editing captures drafts immediately while coalescing derived presentation. Closed drawers skip rebuilding; macro references are cached per prompt. Agent manual edits stage only the edited block, and the context inspector is serialized only while open. Latest text remains available to navigation, Save, Apply and backup snapshots.
+
+- Compare a saved reference preset against current Workshop drafts with highlighted content additions/deletions, metadata changes, and previous/next changed-prompt navigation. Reference content stays read-only.
+- Agent runs have no Workshop tool-call count, round count or overall timeout; Stop remains available. Added visible thinking, streaming when supported, elapsed time and provider-reported cumulative token usage.
+- Agent Preview starts collapsed. Drag dividers resize navigation, editor/assistant panels and expanded Preview; leave/apply dialogs are centered.
+- Added a themed What's new dialog on first workspace entry for a designated announcement. Got it saves per-account acknowledgement; Close/Escape dismiss for the current frontend session. Reopen from Settings → Workshop → What's new or the workspace header.
+- Announcement revision is independent of the package version. Both package and manifest are now 0.2.0; older version headings below retain their historical labels.
+
 ## 0.10.0 reference preset
 
 - Reference shares the preview panel with Stack and Resolved: choose a second saved preset, browse collapsible sections, search and copy raw prompt text read-only.

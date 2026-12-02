@@ -1,3 +1,236 @@
+// src/update-notice.ts
+var UPDATE_NOTICE = {
+  revision: "2026-12-workshop-02",
+  version: "0.2.0",
+  enabled: true,
+  title: "More room to compare. More freedom to edit.",
+  introduction: "Here's what we've been working on since your last visit.",
+  sections: [
+    { icon: "compare", title: "Preset differences at a glance", description: "Load a saved preset in the read-only Reference pane and compare it with your current draft. Wrapped additions and deletions, metadata changes, and compact previous/next navigation make review easier." },
+    { icon: "agent", title: "Let the agent finish the job", description: "Workshop no longer cuts runs short with tool-call, round, or overall time limits. Stop remains available whenever you need it. Your connection and host limits still apply." },
+    { icon: "activity", title: "Follow the work as it happens", description: "An open Thinking box shows text returned by the connection, with streaming when supported. Elapsed time and reported token totals keep each run visible; missing usage is clearly marked." },
+    { icon: "layout", title: "A workspace that fits your flow", description: "Agent mode starts with Preview collapsed. Resize navigation, the editor and assistant, or the expanded Preview with drag handles. Leave and Apply dialogs now open in the center." },
+    { icon: "layout", title: "Fullscreen that stays put", description: "Workshop keeps its fullscreen bounds when the window, keyboard viewport or interface scale changes, while respecting the host’s safe areas." },
+    { icon: "activity", title: "Lighter editing on mobile", description: "Typing no longer rebuilds closed drawers or repeatedly copies the whole preset in agent mode. Prompt analysis is reused, and the context inspector prepares its text only when opened." }
+  ]
+};
+
+// src/update-notice-view.ts
+var paths = {
+  sparkle: '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/>',
+  compare: '<path d="M8 3v18m8-18v18M3 7h10M11 17h10"/>',
+  agent: '<rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4m-4 6h.01M16 13h.01M9 17h6"/>',
+  activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+  layout: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 4v16m6-16v16"/>'
+};
+var icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+var UPDATE_NOTICE_ICON = icon("sparkle");
+var UPDATE_NOTICE_CSS = `
+.workshop-update-dialog {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(690px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--lumiverse-border,rgba(255,255,255,.12));border-radius:18px;background:var(--lumiverse-bg,#222127);color:var(--lumiverse-text,#eee);overflow:hidden;font-family:inherit;box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.workshop-update-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.workshop-update-body {min-height:0;overflow:auto;padding:0 24px;overscroll-behavior:contain}
+.workshop-update-dialog::backdrop {background:rgba(0,0,0,.55)}
+.workshop-update-header {display:flex;align-items:center;gap:12px;padding:24px 24px 26px}
+.workshop-update-icon {flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--lumiverse-fill-subtle,rgba(128,128,128,.1));color:var(--lumiverse-text-muted,#bbb)}
+.workshop-update-icon svg {width:20px;height:20px}
+.workshop-update-brand {flex:1;min-width:0}
+.workshop-update-brand>span {font-size:11px;color:var(--lumiverse-text-muted,#bbb);text-transform:uppercase;letter-spacing:.04em}
+.workshop-update-dialog h2 {font-size:18px;margin:3px 0 0;line-height:1.3}
+.workshop-update-version {font-size:11px;background:var(--lumiverse-fill-subtle,rgba(128,128,128,.15));padding:3px 8px;border-radius:20px;white-space:nowrap}
+.workshop-update-dialog button {font:inherit;cursor:pointer}
+.workshop-update-close {display:grid;place-items:center;width:28px;height:28px;flex-shrink:0;border:0;border-radius:7px;color:var(--lumiverse-text-muted,#bbb);background:transparent;font-size:22px!important}
+.workshop-update-close:hover {background:var(--lumiverse-fill-subtle,rgba(128,128,128,.15))}
+.workshop-update-dialog h3 {font-size:16px;line-height:1.4;margin:0 0 12px}
+.workshop-update-dialog p {font-size:13px;line-height:1.6;color:var(--lumiverse-text-muted,#bbb);margin:0;overflow-wrap:anywhere}
+.workshop-update-sections {display:flex;flex-direction:column;gap:18px;margin:22px 0 24px;padding:0;list-style:none}
+.workshop-update-sections li {display:flex;align-items:flex-start;gap:12px}
+.workshop-update-sections .workshop-update-icon {flex-basis:32px;width:32px;height:32px}
+.workshop-update-sections h4 {font-size:13px;line-height:1.5;margin:0 0 4px}
+.workshop-update-footer {border-top:1px solid var(--lumiverse-border,rgba(255,255,255,.1));padding:18px 24px 22px;display:flex;flex-direction:column;gap:12px}
+.workshop-update-ack {width:100%;border:0;border-radius:24px;padding:10px 18px;background:var(--lumiverse-text,#eee);color:var(--lumiverse-bg,#222127);font-size:13px!important}
+.workshop-update-ack:disabled {opacity:.6;cursor:wait}
+.workshop-update-footer .workshop-update-hint {text-align:center;font-size:11px}
+.workshop-update-footer .workshop-update-error {color:var(--lumiverse-text);font-size:12px}
+.workshop-update-dialog button:focus-visible,.workshop-update-settings button:focus-visible {outline:2px solid var(--lumiverse-primary,#aaa3f3);outline-offset:3px}
+.workshop-update-settings {box-sizing:border-box;max-width:680px;padding:24px;color:var(--lumiverse-text);font-family:inherit}
+.workshop-update-settings h2 {font-size:20px;margin:0 0 10px}.workshop-update-settings p {font-size:13px;line-height:1.6;color:var(--lumiverse-text-muted)}
+.workshop-update-settings button {font:inherit;padding:10px 16px;border:1px solid var(--lumiverse-border);border-radius:10px;color:var(--lumiverse-text);background:var(--lumiverse-bg);cursor:pointer}
+@media(max-width:600px){.workshop-update-dialog {border-radius:14px;max-height:calc(100dvh - var(--app-interactive-safe-top,0px) - 24px)}.workshop-update-header {gap:8px;padding:18px 18px 22px}.workshop-update-body {padding:0 18px}.workshop-update-footer {padding:16px 18px 18px}.workshop-update-sections {gap:16px}.workshop-update-dialog h3 {font-size:15px}}
+`;
+
+class UpdateNotices {
+  ctx;
+  disposed = false;
+  shownThisSession = false;
+  dialog = null;
+  closeDialog = null;
+  settings;
+  pending = new Map;
+  unsubscribe;
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.unsubscribe = ctx.onBackendMessage((payload) => {
+      if (!payload || typeof payload !== "object")
+        return;
+      const result = payload;
+      if (result.type !== "workshop:update-notice-result")
+        return;
+      const pending = this.pending.get(result.requestId);
+      if (!pending)
+        return;
+      clearTimeout(pending.timer);
+      this.pending.delete(result.requestId);
+      if (result.error)
+        pending.reject(Error(result.error));
+      else
+        pending.resolve(result);
+    });
+    try {
+      this.settings = ctx.ui.registerSettingsTab?.({ id: "workshop", title: "Workshop", shortName: "Workshop", iconSvg: UPDATE_NOTICE_ICON, description: "Workshop release notes", keywords: ["What's new", "release notes", "updates"] });
+    } catch {}
+    if (this.settings) {
+      const content = document.createElement("section");
+      content.className = "workshop-update-settings";
+      const title = document.createElement("h2");
+      title.textContent = "What's new";
+      const text = document.createElement("p");
+      text.textContent = `Workshop ${UPDATE_NOTICE.version} · ${UPDATE_NOTICE.title}`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "What's new";
+      button.addEventListener("click", () => this.show(this.settings.root));
+      content.append(title, text, button);
+      this.settings.root.append(content);
+    }
+  }
+  request(type) {
+    const ctx = this.ctx;
+    if (!ctx.uuid || (ctx.host?.capabilities["frontend-uuid-v1"] ?? 0) < 1)
+      return Promise.reject(Error("This host lacks frontend-uuid-v1. Update Lumiverse to save announcement acknowledgements."));
+    let requestId;
+    try {
+      requestId = ctx.uuid.v4();
+    } catch {
+      return Promise.reject(Error("The host UUID helper is unavailable. Update Lumiverse to save announcement acknowledgements."));
+    }
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(requestId);
+        reject(Error("Announcement storage did not respond. Close to continue, or try again."));
+      }, 1e4);
+      this.pending.set(requestId, { resolve, reject, timer });
+      try {
+        ctx.sendToBackend({ type: `workshop:update-notice-${type}`, requestId, revision: UPDATE_NOTICE.revision });
+      } catch {
+        clearTimeout(timer);
+        this.pending.delete(requestId);
+        reject(Error("Announcement storage is unavailable. Close to continue."));
+      }
+    });
+  }
+  enter(root) {
+    let active = true;
+    const button = root.querySelector('[data-action="whats-new"]');
+    const open = () => this.show(root);
+    button.addEventListener("click", open);
+    if (UPDATE_NOTICE.enabled && !this.shownThisSession) {
+      this.request("status").then((result) => {
+        if (active && !this.disposed && !this.shownThisSession && result.lastSeenUpdateNotice !== UPDATE_NOTICE.revision)
+          this.show(root);
+      }, (error) => {
+        if (active && !this.disposed && !this.shownThisSession)
+          this.show(root, error instanceof Error ? error.message : "Announcement preferences unavailable.");
+      });
+    }
+    return () => {
+      active = false;
+      button.removeEventListener("click", open);
+      if (this.dialog && root.contains(this.dialog))
+        this.closeDialog?.();
+    };
+  }
+  show(parent, error = "") {
+    if (this.disposed || !parent.isConnected)
+      return;
+    if (this.dialog) {
+      this.dialog.focus();
+      return;
+    }
+    this.shownThisSession = true;
+    const previous = document.activeElement;
+    const dialog = document.createElement("dialog");
+    this.dialog = dialog;
+    dialog.className = "workshop-update-dialog";
+    dialog.setAttribute("aria-label", "What's new");
+    dialog.tabIndex = -1;
+    dialog.innerHTML = `<header class="workshop-update-header"><span class="workshop-update-icon">${UPDATE_NOTICE_ICON}</span><div class="workshop-update-brand"><span>Workshop</span><h2>What's new</h2></div><span class="workshop-update-version"></span><button class="workshop-update-close" type="button" aria-label="Close What's new" title="Close">×</button></header><div class="workshop-update-body" tabindex="0" role="region" aria-label="Release highlights"><h3></h3><p class="workshop-update-intro"></p><ul class="workshop-update-sections"></ul></div><footer class="workshop-update-footer"><p class="workshop-update-error" role="status"></p><button class="workshop-update-ack" type="button" autofocus>Got it!</button><p class="workshop-update-hint"></p></footer>`;
+    dialog.querySelector(".workshop-update-version").textContent = UPDATE_NOTICE.version;
+    dialog.querySelector("h3").textContent = UPDATE_NOTICE.title;
+    dialog.querySelector(".workshop-update-intro").textContent = UPDATE_NOTICE.introduction;
+    dialog.querySelector(".workshop-update-hint").textContent = this.settings ? "Revisit release notes anytime in Settings → Workshop → What's new." : "Revisit release notes anytime using What's new in Workshop's header.";
+    const status = dialog.querySelector('[role="status"]');
+    status.textContent = error;
+    status.hidden = !error;
+    for (const section of UPDATE_NOTICE.sections) {
+      const li = document.createElement("li"), badge = document.createElement("span"), body = document.createElement("div"), title = document.createElement("h4"), text = document.createElement("p");
+      badge.className = "workshop-update-icon";
+      badge.innerHTML = icon(section.icon);
+      title.textContent = section.title;
+      text.textContent = section.description;
+      body.append(title, text);
+      li.append(badge, body);
+      dialog.querySelector("ul").append(li);
+    }
+    const close = () => {
+      if (this.dialog !== dialog)
+        return;
+      dialog.close();
+      dialog.remove();
+      this.dialog = null;
+      this.closeDialog = null;
+      if (previous?.isConnected)
+        previous.focus({ preventScroll: true });
+    };
+    this.closeDialog = close;
+    dialog.querySelector(".workshop-update-close").addEventListener("click", close);
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    dialog.querySelector(".workshop-update-ack").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = "Saving…";
+      status.hidden = true;
+      try {
+        await this.request("ack");
+        close();
+      } catch (error) {
+        if (this.dialog === dialog) {
+          status.hidden = false;
+          status.textContent = error instanceof Error ? error.message : "Could not save acknowledgement.";
+        }
+      } finally {
+        button.disabled = false;
+        button.textContent = "Got it!";
+      }
+    });
+    parent.append(dialog);
+    dialog.showModal();
+  }
+  destroy() {
+    this.disposed = true;
+    this.closeDialog?.();
+    this.unsubscribe();
+    this.settings?.destroy();
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(Error("Workshop was closed."));
+    }
+    this.pending.clear();
+  }
+}
+
 // src/uuid.ts
 var frontendUuid;
 function bindFrontendUuid(context) {
@@ -200,10 +433,31 @@ function describePromptVariableValue(definition, value) {
   const text = String(value ?? "");
   return { display: text || "Empty", resolved: text };
 }
-function blockReferenceMap(blocks) {
+
+class WorkshopPromptAnalysis {
+  entries = new Map;
+  references(block) {
+    const content = block.content ?? "", cached = this.entries.get(block.id);
+    if (cached?.content === content)
+      return cached.references;
+    const references = parsePromptVariableReferences(content);
+    this.entries.set(block.id, { content, references });
+    return references;
+  }
+  stats(block) {
+    return { definitions: block.variables?.length ?? 0, references: new Set(this.references(block).map((ref) => ref.name)).size };
+  }
+  prune(blocks) {
+    const ids = new Set(blocks.map((block) => block.id));
+    for (const id of this.entries.keys())
+      if (!ids.has(id))
+        this.entries.delete(id);
+  }
+}
+function blockReferenceMap(blocks, analysis) {
   const byVariable = new Map;
   for (const block of blocks) {
-    for (const reference of parsePromptVariableReferences(block.content ?? "")) {
+    for (const reference of analysis ? analysis.references(block) : parsePromptVariableReferences(block.content ?? "")) {
       let perBlock = byVariable.get(reference.name);
       if (!perBlock) {
         perBlock = new Map;
@@ -225,8 +479,8 @@ function blockReferenceMap(blocks) {
     }))
   ]));
 }
-function buildVariableIndex(blocks, promptVariableValues) {
-  const refsByVariable = blockReferenceMap(blocks);
+function buildVariableIndex(blocks, promptVariableValues, analysis) {
+  const refsByVariable = blockReferenceMap(blocks, analysis);
   const definitionsByName = new Map;
   const blockIdCounts = new Map;
   let definitionCount = 0;
@@ -330,8 +584,10 @@ class WorkshopVariableSandbox {
   get size() {
     return this.overrides.size;
   }
-  overlay(blocks, values) {
-    const index = buildVariableIndex(blocks, values);
+  overlay(blocks, values, analysis) {
+    if (!this.overrides.size)
+      return { ...values };
+    const index = buildVariableIndex(blocks, values, analysis);
     const result = { ...values };
     for (const [name, override] of this.overrides) {
       const entry = index.byName.get(name);
@@ -395,12 +651,6 @@ function promptBlockSearchText(block) {
     ...(block.variables ?? []).flatMap((variable) => [variable.name, variable.label, variable.description ?? ""])
   ].join(`
 `).toLowerCase();
-}
-function blockVariableStats(block) {
-  return {
-    definitions: block.variables?.length ?? 0,
-    references: new Set(parsePromptVariableReferences(block.content ?? "").map((ref) => ref.name)).size
-  };
 }
 function overlaySelectedDraft(hostValue, draftValue, selectedBlockId) {
   if (!draftValue || !selectedBlockId) {
@@ -1299,33 +1549,210 @@ function openPromptManager(root, blocks, stage, onClose) {
   return finish;
 }
 
+// src/agent-changes.ts
+var stable = (value) => Array.isArray(value) ? value.map(stable) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, stable(v)])) : value;
+var same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+var display = (value) => value === undefined || value === null ? "—" : typeof value === "string" ? value : JSON.stringify(stable(value));
+function reorderedIds(before, after) {
+  const old = new Map(before.map((b, i) => [b.id, i]));
+  const common = after.filter((b) => old.has(b.id));
+  const tails = [], parents = [];
+  common.forEach((block, i) => {
+    let lo = 0, hi = tails.length;
+    while (lo < hi) {
+      const mid = lo + hi >>> 1;
+      if (old.get(common[tails[mid]].id) < old.get(block.id))
+        lo = mid + 1;
+      else
+        hi = mid;
+    }
+    parents[i] = lo ? tails[lo - 1] : -1;
+    tails[lo] = i;
+  });
+  const kept = new Set;
+  for (let i = tails.at(-1) ?? -1;i >= 0; i = parents[i])
+    kept.add(common[i].id);
+  return new Set(common.filter((b) => !kept.has(b.id)).map((b) => b.id));
+}
+function agentBlockChanges(before, after) {
+  const unique = (blocks) => blocks.filter((b) => blocks.filter((other) => other.id === b.id).length === 1);
+  const oldBlocks = unique(before), newBlocks = unique(after);
+  const old = new Map(oldBlocks.map((b) => [b.id, b])), next = new Map(newBlocks.map((b) => [b.id, b]));
+  const moved = reorderedIds(oldBlocks, newBlocks);
+  const categories = (blocks) => new Map(computePromptGroups(blocks).flatMap((group) => group.children.map((b) => [b.id, group.categoryBlock?.name ?? "Ungrouped"])));
+  const oldCategories = categories(before), newCategories = categories(after);
+  const categoryLabel = (block, names) => !block ? "—" : `${names.get(block.id) ?? "—"}${block.group === undefined ? " (inherited)" : ""}`;
+  const labels = { name: "Name", role: "Role", depth: "Depth", enabled: "Enabled", position: "Injection position", isLocked: "Locked" };
+  const changes = [];
+  for (const id of [...newBlocks.map((b) => b.id), ...oldBlocks.filter((b) => !next.has(b.id)).map((b) => b.id)]) {
+    if (before.filter((b) => b.id === id).length > 1 || after.filter((b) => b.id === id).length > 1)
+      continue;
+    const a = old.get(id), b = next.get(id);
+    if (a && b && same(a, b) && !moved.has(id))
+      continue;
+    const fields = [];
+    for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
+      if (["id", "content", "group"].includes(key) || (!a || !b) && !["name", "role", "depth", "enabled", "position", "variables"].includes(key))
+        continue;
+      const av = a ? a[key] : undefined;
+      const bv = b ? b[key] : undefined;
+      if (!same(av, bv))
+        fields.push({ name: labels[key] ?? key, before: display(av), after: display(bv) });
+    }
+    if (!a || !b || !same(a.group, b.group) || oldCategories.get(id) !== newCategories.get(id))
+      fields.push({ name: "Category", before: categoryLabel(a, oldCategories), after: categoryLabel(b, newCategories) });
+    if (!a || !b || moved.has(id))
+      fields.push({ name: "Order", before: a ? `#${before.indexOf(a) + 1}` : "—", after: b ? `#${after.indexOf(b) + 1}` : "—" });
+    changes.push({
+      id,
+      name: b?.name ?? a.name,
+      kind: !a ? "added" : !b ? "removed" : !same(a, b) ? "edited" : "reordered",
+      before: a ? structuredClone(a) : null,
+      after: b ? structuredClone(b) : null,
+      fields
+    });
+  }
+  return changes;
+}
+function diffPromptLines(before, after) {
+  const a = before ? before.split(`
+`) : [], b = after ? after.split(`
+`) : [];
+  let prefix = 0, suffix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix])
+    prefix++;
+  while (suffix < a.length - prefix && suffix < b.length - prefix && a[a.length - suffix - 1] === b[b.length - suffix - 1])
+    suffix++;
+  const aa = a.slice(prefix, a.length - suffix), bb = b.slice(prefix, b.length - suffix);
+  const operations = a.slice(0, prefix).map((text) => ({ kind: "equal", text }));
+  if (aa.length * bb.length <= 250000) {
+    const width = bb.length + 1, grid = new Uint32Array((aa.length + 1) * width);
+    for (let i = aa.length - 1;i >= 0; i--)
+      for (let j = bb.length - 1;j >= 0; j--)
+        grid[i * width + j] = aa[i] === bb[j] ? 1 + grid[(i + 1) * width + j + 1] : Math.max(grid[(i + 1) * width + j], grid[i * width + j + 1]);
+    let i = 0, j = 0;
+    while (i < aa.length || j < bb.length) {
+      if (i < aa.length && j < bb.length && aa[i] === bb[j]) {
+        operations.push({ kind: "equal", text: aa[i++] });
+        j++;
+      } else if (i < aa.length && (j === bb.length || grid[(i + 1) * width + j] >= grid[i * width + j + 1]))
+        operations.push({ kind: "remove", text: aa[i++] });
+      else
+        operations.push({ kind: "add", text: bb[j++] });
+    }
+  } else {
+    for (const text of aa)
+      operations.push({ kind: "remove", text });
+    for (const text of bb)
+      operations.push({ kind: "add", text });
+  }
+  for (const text of a.slice(a.length - suffix))
+    operations.push({ kind: "equal", text });
+  let oldLine = 0, newLine = 0;
+  return operations.map((line) => ({ ...line, before: line.kind === "add" ? null : ++oldLine, after: line.kind === "remove" ? null : ++newLine }));
+}
+
+// src/reference-diff.ts
+function referenceChanges(reference, current) {
+  reference = structuredClone(reference);
+  current = structuredClone(current);
+  const keys = ["name", "content", "role", "enabled", "position", "depth", "marker", "group", "isLocked", "color", "injectionTrigger"];
+  const pairs = new Map;
+  const remaining = new Set(current);
+  reference.forEach((block, index) => pairs.set(block, `reference:${index}`));
+  for (const byId of [true, false])
+    for (const block of reference) {
+      const key = pairs.get(block);
+      if (current.some((b) => pairs.get(b) === key))
+        continue;
+      const matches = current.filter((b) => byId ? b.id === block.id : b.name === block.name);
+      const unique = reference.filter((b) => byId ? b.id === block.id : b.name === block.name).length === 1;
+      if (unique && matches.length === 1 && remaining.has(matches[0])) {
+        pairs.set(matches[0], key);
+        remaining.delete(matches[0]);
+      }
+    }
+  const project = (blocks, side) => {
+    const ids = new Map(blocks.map((block, index) => [block.id, pairs.get(block) ?? `${side}:${index}`]));
+    return blocks.map((block, index) => ({
+      ...Object.fromEntries(keys.map((key) => [key, block[key]])),
+      id: pairs.get(block) ?? `${side}:${index}`,
+      group: block.group == null ? block.group : ids.get(block.group) ?? block.group
+    }));
+  };
+  return agentBlockChanges(project(reference, "reference"), project(current, "current"));
+}
+
 // src/reference-view.ts
+var svg = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+var PREVIOUS = svg('<path d="m14 6-6 6 6 6"/>');
+var NEXT = svg('<path d="m10 6 6 6-6 6"/>');
+var COPY = svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/>');
 var REFERENCE_CSS = `
-.workshop-reference[hidden] {display:none}
-.workshop-reference {min-height:0;min-width:0;display:flex;flex-direction:column;overflow:auto;padding:10px;gap:8px}
-.workshop-reference-controls {flex-shrink:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.workshop-reference-controls>div {flex:1;min-width:160px}
-.workshop-reference-controls label {font-size:11px;color:var(--lumiverse-text-muted)}
-.workshop-reference select,.workshop-reference input {display:block;width:100%;min-width:0;padding:7px;border:1px solid var(--lumiverse-border);border-radius:7px;background:var(--lumiverse-input-bg,var(--lumiverse-bg));color:var(--lumiverse-text);font:inherit}
-.workshop-reference>input {flex-shrink:0}
-.workshop-reference-status {flex-shrink:0;font-size:11px;color:var(--lumiverse-text-muted);margin:0}
-.workshop-reference-body {display:grid;grid-template-columns:minmax(130px,30%) minmax(0,1fr);gap:10px;min-height:150px;flex:1}
-.workshop-reference-nav {overflow:auto;min-height:0;min-width:0;border:1px solid var(--lumiverse-border);border-radius:8px;padding:6px}
-.workshop-reference-nav summary {cursor:pointer;padding:7px;font-size:12px;overflow-wrap:anywhere}
-.workshop-reference-nav button {display:block;width:100%;text-align:left;padding:8px;margin:3px 0;white-space:normal;overflow-wrap:anywhere}
-.workshop-reference-nav button[aria-current=true] {border-color:var(--lumiverse-primary);background:var(--lumiverse-fill-subtle,rgba(128,128,128,.15))}
-.workshop-reference-document {display:flex;flex-direction:column;min-width:0;min-height:0;gap:6px}
-.workshop-reference-document h3 {font-size:13px;margin:0;overflow-wrap:anywhere}
-.workshop-reference-document label {font-size:11px;color:var(--lumiverse-text-muted)}
-.workshop-reference-document textarea {flex:1;min-height:70px;width:100%;resize:none;border:1px solid var(--lumiverse-border);border-radius:8px;padding:10px;background:var(--lumiverse-input-bg,var(--lumiverse-bg));color:var(--lumiverse-text);font:12px/1.6 var(--lumiverse-font-mono,monospace)}
+.workshop-reference,.workshop-reference * {box-sizing:border-box}
+.workshop-reference[hidden],.workshop-reference [hidden] {display:none}
+.workshop-reference {min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden;padding:12px;gap:10px}
+.workshop-reference-toolbar {flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.workshop-reference-field {min-width:0;display:block}
+.workshop-reference-sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.workshop-reference select,.workshop-reference input {display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;height:36px;padding:7px 10px;border:1px solid var(--lumiverse-border);border-radius:8px;background:var(--lumiverse-input-bg,var(--lumiverse-bg));color:var(--lumiverse-text);font:inherit;text-overflow:ellipsis}
+.workshop-reference select {font-size:12px}
+.workshop-reference input {font-size:12px;flex:none}
+.workshop-reference-modes {display:flex;align-items:center;gap:2px;padding:3px;border:1px solid var(--lumiverse-border);border-radius:9px;background:var(--lumiverse-fill-subtle,rgba(128,128,128,.06))}
+.workshop-reference-modes button {border:0;border-radius:6px;padding:6px 11px;min-height:28px;background:transparent;color:var(--lumiverse-text-muted);font:inherit;font-size:12px;cursor:pointer}
+.workshop-reference-modes button[aria-pressed=true] {background:var(--lumiverse-primary-015,rgba(150,140,220,.18));color:var(--lumiverse-text)}
+.workshop-reference-status {flex:none;font-size:11px;line-height:1.5;color:var(--lumiverse-text-muted);margin:0;overflow-wrap:anywhere}
+.workshop-reference-body {display:grid;grid-template-columns:minmax(135px,27%) minmax(0,1fr);gap:12px;min-height:0;min-width:0;flex:1}
+.workshop-reference-nav {overflow:auto;min-height:0;min-width:0;border-inline-end:1px solid var(--lumiverse-border);padding-inline-end:10px;overscroll-behavior:contain}
+.workshop-reference-nav summary {cursor:pointer;padding:9px 6px;font-size:11px;font-weight:600;color:var(--lumiverse-text-muted);overflow-wrap:anywhere}
+.workshop-reference-prompt {display:block;width:100%;text-align:left;border:0;border-radius:6px;background:transparent;color:var(--lumiverse-text);font:inherit;font-size:12px;line-height:1.5;padding:9px 8px;margin:2px 0;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.workshop-reference-prompt:hover {background:var(--lumiverse-fill-subtle,rgba(128,128,128,.08))}
+.workshop-reference-prompt[aria-current=true] {background:var(--lumiverse-primary-015,rgba(150,140,220,.18));color:var(--lumiverse-text)}
+.workshop-reference-document {display:flex;flex-direction:column;min-width:0;min-height:0;gap:8px}
+.workshop-reference-document-header {display:flex;align-items:flex-start;gap:8px;flex:none}
+.workshop-reference-document-heading {flex:1;min-width:0}
+.workshop-reference-document h3 {font-size:13px;line-height:1.5;margin:0;overflow-wrap:anywhere}
+.workshop-reference-document-heading p {font-size:11px;color:var(--lumiverse-text-muted);margin:4px 0 0}
+.workshop-reference-text {flex:1;display:flex;min-height:0}
+.workshop-reference-document textarea {flex:1;min-height:80px;min-width:0;width:100%;resize:none;border:1px solid var(--lumiverse-border);border-radius:8px;padding:12px;background:var(--lumiverse-input-bg,var(--lumiverse-bg));color:var(--lumiverse-text);font:12px/1.7 var(--lumiverse-font-mono,monospace);white-space:pre-wrap;overflow-wrap:anywhere}
+.workshop-reference-icon-button {display:grid;place-items:center;flex:none;width:34px;height:34px;padding:6px;border:1px solid var(--lumiverse-border);border-radius:7px;background:transparent;color:var(--lumiverse-text-muted);cursor:pointer}
+.workshop-reference-icon-button svg {width:16px;height:16px}
+.workshop-reference-icon-button:hover:not(:disabled) {color:var(--lumiverse-text);background:var(--lumiverse-fill-subtle,rgba(128,128,128,.1))}
+.workshop-reference-icon-button:disabled {opacity:.35;cursor:default}
+.workshop-reference-diff {display:flex;flex-direction:column;min-width:0;min-height:0;gap:8px;flex:1}
+.workshop-reference-diff-toolbar {display:grid;grid-template-columns:34px minmax(0,1fr) 34px auto;align-items:center;gap:6px;flex:none}
+.workshop-reference-count {padding-inline-start:4px;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums;color:var(--lumiverse-text-muted)}
+.workshop-reference-diff-summary {display:flex;align-items:center;flex-wrap:wrap;gap:10px;flex:none;font-size:11px;line-height:1.5;color:var(--lumiverse-text-muted)}
+.workshop-reference-kind {font-weight:600;color:var(--lumiverse-text);text-transform:capitalize}
+.workshop-reference-diff-content {min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;flex:1;border:1px solid var(--lumiverse-border);border-radius:8px}
+.workshop-reference-diff-table {table-layout:fixed;border-collapse:collapse;width:100%;font:12px/1.7 var(--lumiverse-font-mono,monospace)}
+.workshop-reference-diff-table .line-number {width:3.5em}.workshop-reference-diff-table .line-sign {width:1.8em}
+.workshop-reference-diff-table th {position:sticky;top:0;z-index:1;text-align:left;padding:7px 5px;background:var(--lumiverse-bg);border-bottom:1px solid var(--lumiverse-border);font:10px/1.5 var(--lumiverse-font-mono,monospace);color:var(--lumiverse-text-muted)}
+.workshop-reference-diff-table td {padding:2px 5px;vertical-align:top}
+.workshop-reference-diff-table td:not(:last-child) {color:var(--lumiverse-text-muted);text-align:right;font-size:10px;user-select:none}
+.workshop-reference-diff-table td:last-child {white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;padding-inline-end:12px}
+.workshop-reference-diff-table .diff-add {background:rgba(70,180,120,.13)}
+.workshop-reference-diff-table .diff-remove {background:rgba(220,80,105,.13)}
+.workshop-reference-diff-table .diff-gap {color:var(--lumiverse-text-muted);background:var(--lumiverse-fill-subtle,rgba(128,128,128,.05));font-size:11px}
+.workshop-reference-metadata-toggle,.workshop-reference-more {background:transparent;border:0;color:var(--lumiverse-text-muted);font:inherit;font-size:11px;padding:3px 0;cursor:pointer;text-align:left}
+.workshop-reference-metadata {flex:none;margin:0;padding:8px 10px;max-height:140px;overflow:auto;border-inline-start:2px solid var(--lumiverse-border);font-size:11px;line-height:1.6}
+.workshop-reference-metadata>div {display:grid;grid-template-columns:90px minmax(0,1fr);gap:8px}
+.workshop-reference-metadata dt {color:var(--lumiverse-text-muted)}.workshop-reference-metadata dd {margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.workshop-reference-empty {margin:0;padding:20px 12px;color:var(--lumiverse-text-muted);font-size:12px;line-height:1.6}
+.workshop-reference button:focus-visible,.workshop-reference select:focus-visible,.workshop-reference input:focus-visible,.workshop-reference textarea:focus-visible,.workshop-reference summary:focus-visible,.workshop-reference table:focus-visible {outline:2px solid var(--lumiverse-primary,#aaa3f3);outline-offset:2px}
 @media(max-width:900px){.workshop-shell.reference-mode:not(.preview-collapsed) .workshop-center,.workshop-shell.reference-mode.preview-split:not(.preview-collapsed) .workshop-center {grid-template-rows:minmax(0,1fr) 5px min(60vh,max(360px,var(--wk-preview-height)))}.workshop-preview-label {display:none}}
-@media(max-width:600px){.workshop-reference-body {grid-template-columns:minmax(110px,35%) minmax(0,1fr)}.workshop-reference {padding:7px}}
+@media(max-width:600px){.workshop-reference {padding:8px;gap:8px}.workshop-reference-toolbar {gap:6px}.workshop-reference-modes button {padding-inline:9px}.workshop-reference-body {grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(60px,30%) minmax(0,1fr);gap:8px}.workshop-reference-nav {border-inline-end:0;border-bottom:1px solid var(--lumiverse-border);padding:0 0 6px}.workshop-reference-diff-table {font-size:11px}.workshop-reference-diff-table .line-number {width:3em}.workshop-reference-count {font-size:10px}}
+@media(pointer:coarse){.workshop-reference-icon-button {height:40px;min-width:40px}.workshop-reference-diff-toolbar {grid-template-columns:40px minmax(0,1fr) 40px auto}.workshop-reference-modes button {min-height:34px}.workshop-reference-prompt {min-height:40px}}
 `;
 
 class ReferenceView {
   ctx;
   mountedId;
+  currentBlocks;
   element = document.createElement("div");
+  comparing = false;
+  changeIndex = 0;
+  diff;
   disposed = false;
   started = false;
   sequence = 0;
@@ -1341,15 +1768,18 @@ class ReferenceView {
   title;
   status;
   copy;
-  constructor(ctx, mountedId) {
+  changes = [];
+  comparedCurrent = null;
+  comparedReference = null;
+  constructor(ctx, mountedId, currentBlocks) {
     this.ctx = ctx;
     this.mountedId = mountedId;
+    this.currentBlocks = currentBlocks;
     this.element.className = "workshop-reference";
     this.element.hidden = true;
     this.element.setAttribute("role", "region");
     this.element.setAttribute("aria-label", "Reference preset");
-    const id = `reference-${uuid()}`;
-    this.element.innerHTML = `<div class="workshop-reference-controls"><div><label for="${id}-preset">Reference preset</label><select id="${id}-preset"><option value="">Choose a second preset</option></select></div><button type="button" class="workshop-text-button" data-reference-refresh>Refresh reference presets</button></div><p class="workshop-reference-status" role="status"></p><input type="search" placeholder="Search reference prompts…" aria-label="Search reference prompts"><div class="workshop-reference-body"><nav class="workshop-reference-nav" aria-label="Reference prompts"></nav><section class="workshop-reference-document" aria-label="Reference prompt"><h3>Select a reference prompt</h3><button class="workshop-text-button" type="button" data-reference-copy disabled>Copy reference prompt</button><label for="${id}">Read-only prompt content</label><textarea id="${id}" readonly spellcheck="false"></textarea></section></div>`;
+    this.element.innerHTML = `<div class="workshop-reference-toolbar"><label class="workshop-reference-field"><span class="workshop-reference-sr-only">Reference preset</span><select aria-label="Reference preset"><option value="">Choose a second preset</option></select></label><div class="workshop-reference-modes" role="group" aria-label="Reference mode"><button type="button" data-reference-mode="read" aria-label="Read reference" aria-pressed="true">Read</button><button type="button" data-reference-mode="compare" aria-label="Compare with current draft" aria-pressed="false" title="Compare prompt content, order and exposed metadata. Matched by ID, then unique exact name; preset settings and variable definitions are excluded.">Compare</button></div></div><p class="workshop-reference-status" role="status"></p><input type="search" placeholder="Find a reference prompt…" aria-label="Search reference prompts"><div class="workshop-reference-body"><nav class="workshop-reference-nav" aria-label="Reference prompts"></nav><section class="workshop-reference-document" aria-label="Reference prompt"><div class="workshop-reference-document-header"><div class="workshop-reference-document-heading"><h3>Select a reference prompt</h3><p data-reference-meta>Saved reference · read only</p></div><button class="workshop-reference-icon-button" type="button" aria-label="Copy reference prompt" title="Copy reference prompt" data-reference-copy disabled>${COPY}</button></div><label class="workshop-reference-text"><span class="workshop-reference-sr-only">Read-only prompt content</span><textarea aria-label="Read-only prompt content" wrap="soft" readonly spellcheck="false"></textarea></label></section></div><section class="workshop-reference-diff" aria-label="Preset differences" hidden></section>`;
     this.picker = this.element.querySelector("select");
     this.search = this.element.querySelector("input");
     this.nav = this.element.querySelector("nav");
@@ -1357,6 +1787,7 @@ class ReferenceView {
     this.title = this.element.querySelector("h3");
     this.status = this.element.querySelector("[role=status]");
     this.copy = this.element.querySelector("[data-reference-copy]");
+    this.diff = this.element.querySelector(".workshop-reference-diff");
     this.unsubscribe = ctx.onBackendMessage((payload) => {
       if (!payload || typeof payload !== "object")
         return;
@@ -1376,13 +1807,24 @@ class ReferenceView {
     this.picker.addEventListener("change", () => {
       this.search.value = "";
       this.selected = null;
+      this.changeIndex = 0;
       this.collapsed.clear();
       this.loadSelected();
     });
     this.search.addEventListener("input", () => this.renderNav());
-    this.element.querySelector("[data-reference-refresh]").addEventListener("click", () => {
-      this.refresh();
-    });
+    for (const button of this.element.querySelectorAll("[data-reference-mode]"))
+      button.addEventListener("click", () => {
+        this.comparing = button.dataset.referenceMode === "compare";
+        for (const mode of this.element.querySelectorAll("[data-reference-mode]"))
+          mode.setAttribute("aria-pressed", String(mode === button));
+        this.search.hidden = this.comparing;
+        this.element.querySelector(".workshop-reference-body").hidden = this.comparing;
+        this.diff.hidden = !this.comparing;
+        if (this.comparing)
+          this.refreshComparison(true);
+        else if (this.preset)
+          this.status.textContent = "Saved snapshot · unsynced reference edits are excluded.";
+      });
     this.copy.addEventListener("click", () => {
       const content = this.text.value;
       Promise.resolve().then(() => navigator.clipboard.writeText(content)).then(() => {
@@ -1401,7 +1843,8 @@ class ReferenceView {
     if (!this.started) {
       this.started = true;
       this.refresh();
-    }
+    } else
+      this.refreshComparison();
   }
   request(type, presetId) {
     const requestId = uuid();
@@ -1439,13 +1882,14 @@ class ReferenceView {
   }
   async loadSelected() {
     const sequence = ++this.sequence, presetId = this.picker.value;
+    this.picker.title = this.picker.selectedOptions[0]?.text ?? "";
     const previous = this.selected;
     this.preset = null;
     this.selected = null;
     this.renderNav();
     this.renderDocument();
     if (!presetId) {
-      this.status.textContent = "Read-only saved snapshot. Choose a second preset; unsynced edits are not included.";
+      this.status.textContent = "Choose a second preset. Saved reference snapshots are read-only.";
       return;
     }
     this.status.textContent = "Loading reference preset…";
@@ -1457,7 +1901,7 @@ class ReferenceView {
         throw Error("Reference preset unavailable.");
       this.preset = result.preset;
       this.selected = this.preset.blocks.some((b) => b.id === previous) ? previous : null;
-      this.status.textContent = `${this.preset.name} · Read-only saved snapshot; unsynced edits are not included.`;
+      this.status.textContent = "Saved snapshot · unsynced reference edits are excluded.";
       this.renderNav();
       this.renderDocument();
     } catch (error) {
@@ -1492,7 +1936,7 @@ ${b.content}`.toLowerCase().includes(query)));
           continue;
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "workshop-text-button";
+        button.className = "workshop-reference-prompt";
         button.textContent = block.name || "Untitled prompt";
         if (block.id === this.selected)
           button.setAttribute("aria-current", "true");
@@ -1513,9 +1957,179 @@ ${b.content}`.toLowerCase().includes(query)));
   }
   renderDocument() {
     const block = this.preset?.blocks.find((b) => b.id === this.selected);
-    this.title.textContent = block ? `${block.name} · ${block.role} · ${block.enabled ? "Enabled" : "Disabled"}` : "Select a reference prompt";
+    this.title.textContent = block ? block.name || "Untitled prompt" : "Select a reference prompt";
+    this.element.querySelector("[data-reference-meta]").textContent = block ? `${block.role} · ${block.enabled ? "Enabled" : "Disabled"}` : "Saved reference · read only";
+    this.refreshComparison();
     this.text.value = block?.content ?? "";
     this.copy.disabled = !block;
+  }
+  refreshComparison(force = false) {
+    if (!this.comparing || this.disposed)
+      return;
+    const current = this.currentBlocks(), reference = this.preset?.blocks ?? null;
+    if (!force && current === this.comparedCurrent && reference === this.comparedReference)
+      return;
+    const previous = this.changes[this.changeIndex]?.id;
+    this.comparedCurrent = current;
+    this.comparedReference = reference;
+    this.changes = reference ? referenceChanges(reference, current) : [];
+    const retained = this.changes.findIndex((change) => change.id === previous);
+    if (this.changes.length)
+      this.changeIndex = retained >= 0 ? retained : Math.min(this.changeIndex, this.changes.length - 1);
+    this.renderComparison();
+  }
+  renderComparison() {
+    this.diff.replaceChildren();
+    this.status.textContent = !this.preset ? "Choose a reference preset to compare." : `${this.changes.length} changed prompts · − Reference / + Draft`;
+    this.status.title = "Reference is the saved snapshot; draft includes unsynced Workshop edits. Preset settings and variable definitions are excluded.";
+    if (!this.changes.length) {
+      const empty = document.createElement("p");
+      empty.className = "workshop-reference-empty";
+      empty.textContent = this.preset ? "No prompt differences. Preset settings and variable definitions are excluded." : "Choose a saved preset above. Comparison is read-only.";
+      this.diff.append(empty);
+      return;
+    }
+    const change = this.changes[this.changeIndex], controls = document.createElement("div");
+    controls.className = "workshop-reference-diff-toolbar";
+    const picker = document.createElement("select");
+    picker.setAttribute("aria-label", "Changed prompt");
+    this.changes.forEach((change, index) => picker.add(new Option(`${change.name || "Untitled prompt"}`, String(index))));
+    picker.value = String(this.changeIndex);
+    picker.title = change.name;
+    picker.addEventListener("change", () => {
+      this.changeIndex = Number(picker.value);
+      this.renderComparison();
+      this.diff.querySelector("select")?.focus();
+    });
+    const navigate = (step, label, markup) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "workshop-reference-icon-button";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.innerHTML = markup;
+      button.disabled = this.changeIndex + step < 0 || this.changeIndex + step >= this.changes.length;
+      button.addEventListener("click", () => {
+        this.changeIndex += step;
+        this.renderComparison();
+        this.diff.querySelector("select")?.focus();
+      });
+      return button;
+    };
+    const count = document.createElement("span");
+    count.className = "workshop-reference-count";
+    count.textContent = `${this.changeIndex + 1} / ${this.changes.length}`;
+    controls.append(navigate(-1, "Previous change", PREVIOUS), picker, navigate(1, "Next change", NEXT), count);
+    const before = change.before?.content ?? "", after = change.after?.content ?? "";
+    const lines = diffPromptLines(before, after), added = lines.filter((line) => line.kind === "add").length, removed = lines.filter((line) => line.kind === "remove").length;
+    const summary = document.createElement("div");
+    summary.className = "workshop-reference-diff-summary";
+    const kind = document.createElement("span");
+    kind.className = "workshop-reference-kind";
+    kind.textContent = change.kind;
+    const totals = document.createElement("span");
+    totals.textContent = `−${removed} removed · +${added} added`;
+    summary.append(kind, totals);
+    this.diff.append(controls, summary);
+    if (change.fields.length) {
+      const button = document.createElement("button"), fields = document.createElement("dl");
+      button.type = "button";
+      button.className = "workshop-reference-metadata-toggle";
+      button.textContent = `Metadata (${change.fields.length})`;
+      fields.className = "workshop-reference-metadata";
+      fields.hidden = before !== after;
+      button.setAttribute("aria-expanded", String(!fields.hidden));
+      for (const field of change.fields) {
+        const row = document.createElement("div"), name = document.createElement("dt"), value = document.createElement("dd");
+        name.textContent = field.name;
+        value.textContent = `${field.before} → ${field.after}`;
+        row.append(name, value);
+        fields.append(row);
+      }
+      button.addEventListener("click", () => {
+        fields.hidden = !fields.hidden;
+        button.setAttribute("aria-expanded", String(!fields.hidden));
+      });
+      this.diff.append(button, fields);
+    }
+    const content = document.createElement("div");
+    content.className = "workshop-reference-diff-content";
+    this.diff.append(content);
+    if (before === after) {
+      const empty = document.createElement("p");
+      empty.className = "workshop-reference-empty";
+      empty.textContent = before ? "Content unchanged. Review the metadata above." : "This prompt has no content.";
+      content.append(empty);
+      return;
+    }
+    const table = document.createElement("table"), caption = document.createElement("caption"), cols = document.createElement("colgroup"), head = document.createElement("thead"), body = document.createElement("tbody"), header = document.createElement("tr");
+    table.className = "workshop-reference-diff-table";
+    table.tabIndex = 0;
+    caption.textContent = `Content changes for ${change.name}`;
+    caption.className = "workshop-reference-sr-only";
+    for (const className of ["line-number", "line-number", "line-sign", "line-content"]) {
+      const col = document.createElement("col");
+      col.className = className;
+      cols.append(col);
+    }
+    for (const label of ["Ref", "Draft", "±", "Content"]) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      header.append(th);
+    }
+    head.append(header);
+    table.append(caption, cols, head, body);
+    content.append(table);
+    const visible = [];
+    for (let i = 0;i < lines.length; ) {
+      if (lines[i].kind !== "equal") {
+        visible.push(lines[i++]);
+        continue;
+      }
+      let end = i;
+      while (end < lines.length && lines[end].kind === "equal")
+        end++;
+      if (end - i > 8) {
+        const left = i === 0 ? 0 : 3, right = end === lines.length ? 0 : 3;
+        visible.push(...lines.slice(i, i + left), end - i - left - right, ...lines.slice(end - right, end));
+      } else
+        visible.push(...lines.slice(i, end));
+      i = end;
+    }
+    let shown = 0;
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "workshop-reference-more";
+    const append = (all = false) => {
+      const end = all ? visible.length : Math.min(500, visible.length);
+      for (;shown < end; shown++) {
+        const line = visible[shown], row = document.createElement("tr");
+        if (typeof line === "number") {
+          const cell = document.createElement("td");
+          cell.colSpan = 4;
+          cell.textContent = `${line} unchanged lines`;
+          row.className = "diff-gap";
+          row.append(cell);
+        } else {
+          row.className = `diff-${line.kind}`;
+          for (const value of [line.before ?? "", line.after ?? "", line.kind === "add" ? "+" : line.kind === "remove" ? "−" : " ", line.text]) {
+            const cell = document.createElement("td");
+            cell.textContent = String(value);
+            row.append(cell);
+          }
+        }
+        body.append(row);
+      }
+      more.hidden = shown === visible.length;
+      more.textContent = `Show remaining ${visible.length - shown} lines`;
+    };
+    append();
+    more.addEventListener("click", () => {
+      append(true);
+      table.focus();
+    });
+    this.diff.append(more);
   }
   destroy() {
     this.disposed = true;
@@ -1527,6 +2141,52 @@ ${b.content}`.toLowerCase().includes(query)));
     this.pending.clear();
     this.element.remove();
   }
+}
+
+// src/agent-resizer.ts
+function agentResizer(handle, options) {
+  let finish = () => {};
+  const down = (event) => {
+    if (event.button !== 0 || !options.enabled())
+      return;
+    event.preventDefault();
+    finish();
+    const start = event.clientX, size = options.read();
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("is-dragging");
+    const move = (e) => {
+      if (e.pointerId === event.pointerId)
+        options.write(size + e.clientX - start);
+    };
+    const up = (e) => {
+      if (e.pointerId === event.pointerId)
+        finish();
+    };
+    finish = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      handle.classList.remove("is-dragging");
+      if (handle.hasPointerCapture(event.pointerId))
+        handle.releasePointerCapture(event.pointerId);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  };
+  const key = (event) => {
+    if (!options.enabled() || !["ArrowLeft", "ArrowRight"].includes(event.key))
+      return;
+    event.preventDefault();
+    options.write(options.read() + (event.key === "ArrowLeft" ? -1 : 1) * (event.shiftKey ? 50 : 10));
+  };
+  handle.addEventListener("pointerdown", down);
+  handle.addEventListener("keydown", key);
+  return () => {
+    finish();
+    handle.removeEventListener("pointerdown", down);
+    handle.removeEventListener("keydown", key);
+  };
 }
 
 // node_modules/marked/lib/marked.esm.js
@@ -3651,7 +4311,7 @@ var html = freeze([
   "wrap",
   "xmlns"
 ]);
-var svg = freeze([
+var svg2 = freeze([
   "accent-height",
   "accumulate",
   "additive",
@@ -4086,7 +4746,7 @@ function createDOMPurify() {
   let ALLOWED_ATTR = null;
   const DEFAULT_ALLOWED_ATTR = addToSet({}, [
     ...html,
-    ...svg,
+    ...svg2,
     ...mathMl,
     ...xml
   ]);
@@ -4304,12 +4964,12 @@ function createDOMPurify() {
       }
       if (USE_PROFILES.svg === true) {
         addToSet(ALLOWED_TAGS, svg$1);
-        addToSet(ALLOWED_ATTR, svg);
+        addToSet(ALLOWED_ATTR, svg2);
         addToSet(ALLOWED_ATTR, xml);
       }
       if (USE_PROFILES.svgFilters === true) {
         addToSet(ALLOWED_TAGS, svgFilters);
-        addToSet(ALLOWED_ATTR, svg);
+        addToSet(ALLOWED_ATTR, svg2);
         addToSet(ALLOWED_ATTR, xml);
       }
       if (USE_PROFILES.mathMl === true) {
@@ -5217,109 +5877,6 @@ function renderAgentMarkdown(text) {
   return body;
 }
 
-// src/agent-changes.ts
-var stable = (value) => Array.isArray(value) ? value.map(stable) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, stable(v)])) : value;
-var same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
-var display = (value) => value === undefined || value === null ? "—" : typeof value === "string" ? value : JSON.stringify(stable(value));
-function reorderedIds(before, after) {
-  const old = new Map(before.map((b, i) => [b.id, i]));
-  const common = after.filter((b) => old.has(b.id));
-  const tails = [], parents = [];
-  common.forEach((block, i) => {
-    let lo = 0, hi = tails.length;
-    while (lo < hi) {
-      const mid = lo + hi >>> 1;
-      if (old.get(common[tails[mid]].id) < old.get(block.id))
-        lo = mid + 1;
-      else
-        hi = mid;
-    }
-    parents[i] = lo ? tails[lo - 1] : -1;
-    tails[lo] = i;
-  });
-  const kept = new Set;
-  for (let i = tails.at(-1) ?? -1;i >= 0; i = parents[i])
-    kept.add(common[i].id);
-  return new Set(common.filter((b) => !kept.has(b.id)).map((b) => b.id));
-}
-function agentBlockChanges(before, after) {
-  const unique = (blocks) => blocks.filter((b) => blocks.filter((other) => other.id === b.id).length === 1);
-  const oldBlocks = unique(before), newBlocks = unique(after);
-  const old = new Map(oldBlocks.map((b) => [b.id, b])), next = new Map(newBlocks.map((b) => [b.id, b]));
-  const moved = reorderedIds(oldBlocks, newBlocks);
-  const categories = (blocks) => new Map(computePromptGroups(blocks).flatMap((group) => group.children.map((b) => [b.id, group.categoryBlock?.name ?? "Ungrouped"])));
-  const oldCategories = categories(before), newCategories = categories(after);
-  const categoryLabel = (block, names) => !block ? "—" : `${names.get(block.id) ?? "—"}${block.group === undefined ? " (inherited)" : ""}`;
-  const labels = { name: "Name", role: "Role", depth: "Depth", enabled: "Enabled", position: "Injection position", isLocked: "Locked" };
-  const changes = [];
-  for (const id of [...newBlocks.map((b) => b.id), ...oldBlocks.filter((b) => !next.has(b.id)).map((b) => b.id)]) {
-    if (before.filter((b) => b.id === id).length > 1 || after.filter((b) => b.id === id).length > 1)
-      continue;
-    const a = old.get(id), b = next.get(id);
-    if (a && b && same(a, b) && !moved.has(id))
-      continue;
-    const fields = [];
-    for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])) {
-      if (["id", "content", "group"].includes(key) || (!a || !b) && !["name", "role", "depth", "enabled", "position", "variables"].includes(key))
-        continue;
-      const av = a ? a[key] : undefined;
-      const bv = b ? b[key] : undefined;
-      if (!same(av, bv))
-        fields.push({ name: labels[key] ?? key, before: display(av), after: display(bv) });
-    }
-    if (!a || !b || !same(a.group, b.group) || oldCategories.get(id) !== newCategories.get(id))
-      fields.push({ name: "Category", before: categoryLabel(a, oldCategories), after: categoryLabel(b, newCategories) });
-    if (!a || !b || moved.has(id))
-      fields.push({ name: "Order", before: a ? `#${before.indexOf(a) + 1}` : "—", after: b ? `#${after.indexOf(b) + 1}` : "—" });
-    changes.push({
-      id,
-      name: b?.name ?? a.name,
-      kind: !a ? "added" : !b ? "removed" : !same(a, b) ? "edited" : "reordered",
-      before: a ? structuredClone(a) : null,
-      after: b ? structuredClone(b) : null,
-      fields
-    });
-  }
-  return changes;
-}
-function diffPromptLines(before, after) {
-  const a = before ? before.split(`
-`) : [], b = after ? after.split(`
-`) : [];
-  let prefix = 0, suffix = 0;
-  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix])
-    prefix++;
-  while (suffix < a.length - prefix && suffix < b.length - prefix && a[a.length - suffix - 1] === b[b.length - suffix - 1])
-    suffix++;
-  const aa = a.slice(prefix, a.length - suffix), bb = b.slice(prefix, b.length - suffix);
-  const operations = a.slice(0, prefix).map((text) => ({ kind: "equal", text }));
-  if (aa.length * bb.length <= 250000) {
-    const width = bb.length + 1, grid = new Uint32Array((aa.length + 1) * width);
-    for (let i = aa.length - 1;i >= 0; i--)
-      for (let j = bb.length - 1;j >= 0; j--)
-        grid[i * width + j] = aa[i] === bb[j] ? 1 + grid[(i + 1) * width + j + 1] : Math.max(grid[(i + 1) * width + j], grid[i * width + j + 1]);
-    let i = 0, j = 0;
-    while (i < aa.length || j < bb.length) {
-      if (i < aa.length && j < bb.length && aa[i] === bb[j]) {
-        operations.push({ kind: "equal", text: aa[i++] });
-        j++;
-      } else if (i < aa.length && (j === bb.length || grid[(i + 1) * width + j] >= grid[i * width + j + 1]))
-        operations.push({ kind: "remove", text: aa[i++] });
-      else
-        operations.push({ kind: "add", text: bb[j++] });
-    }
-  } else {
-    for (const text of aa)
-      operations.push({ kind: "remove", text });
-    for (const text of bb)
-      operations.push({ kind: "add", text });
-  }
-  for (const text of a.slice(a.length - suffix))
-    operations.push({ kind: "equal", text });
-  let oldLine = 0, newLine = 0;
-  return operations.map((line) => ({ ...line, before: line.kind === "add" ? null : ++oldLine, after: line.kind === "remove" ? null : ++newLine }));
-}
-
 // src/agent-change-view.ts
 function contentDiff(change) {
   const result = document.createElement("div");
@@ -5540,13 +6097,13 @@ var AGENT_CSS = `
 .workshop-shell .workshop-header {grid-template-columns:auto minmax(0,1fr) auto}
 .workshop-shell.agent-mode .workshop-body {display:none!important}
 .workshop-shell.agent-mode .workshop-mobile-only,.workshop-shell.agent-mode [data-action="backups"],.workshop-shell.agent-mode [data-action="preview-layout"] {display:none!important}
-.workshop-agent {min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(80px,26%);overflow:hidden;grid-row:2}
+.workshop-agent {min-height:0;min-width:0;display:grid;grid-template-rows:minmax(0,1fr) 5px minmax(80px,min(60%,var(--wk-preview-height,260px)));overflow:hidden;grid-row:2}
 .has-draft-error .workshop-agent {grid-row:3}
-.workshop-shell.agent-mode .workshop-preview {grid-column:1;grid-row:2;border-left:0;min-height:0}
-.workshop-shell.agent-mode.preview-collapsed .workshop-agent {grid-template-rows:minmax(0,1fr) 38px}
-.workshop-agent-columns {display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,42%);min-height:0;min-width:0}
+.workshop-shell.agent-mode .workshop-preview {grid-column:1;grid-row:3;border-left:0;min-height:0}
+.workshop-shell.agent-mode.preview-collapsed .workshop-agent {grid-template-rows:minmax(0,1fr) 0 38px}
+.workshop-agent-columns {display:grid;grid-template-columns:minmax(0,1fr) 5px minmax(320px,min(65%,var(--wk-agent-chat,42%)));min-height:0;min-width:0}
 .workshop-agent-prompt {position:relative;display:grid;grid-template-columns:minmax(0,1fr);min-width:0;min-height:0;overflow:hidden}
-.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(180px,30%) minmax(0,1fr)}
+.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(150px,min(50%,var(--wk-agent-nav,240px))) 5px minmax(0,1fr)}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left {position:static;grid-column:1;grid-row:1;width:auto!important;transform:none;box-shadow:none;visibility:visible!important}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left[hidden] {display:none!important}
 .workshop-shell.agent-mode .workshop-agent .workshop-rail.left .workshop-rail-title,
@@ -5636,10 +6193,18 @@ var AGENT_CSS = `
 .workshop-agent-nav-toggle {flex:0 0 auto;width:32px;height:32px;display:grid;place-items:center}
 .workshop-agent button:focus-visible,.workshop-agent summary:focus-visible {outline:2px solid var(--lumiverse-primary,#a3a0e5);outline-offset:3px}
 .workshop-agent-sr-only {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.workshop-agent-exit {max-width:min(440px,calc(100vw - 32px));border:1px solid var(--lumiverse-border);border-radius:12px;padding:22px;background:var(--lumiverse-bg,#17171e);color:var(--lumiverse-text,#eee)}
+.workshop-agent-exit {position:fixed;inset:0;margin:auto;max-height:calc(100dvh - 32px);overflow:auto;max-width:min(440px,calc(100vw - 32px));border:1px solid var(--lumiverse-border);border-radius:12px;padding:22px;background:var(--lumiverse-bg,#17171e);color:var(--lumiverse-text,#eee)}
 .workshop-agent-exit::backdrop {background:rgba(0,0,0,.65)}.workshop-agent-exit h2 {font-size:17px}.workshop-agent-exit p {font-size:13px;line-height:1.5}.workshop-agent-exit button {margin:6px 5px 0 0}
-@media(max-width:1100px){.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(0,1fr)}.workshop-shell.agent-mode .workshop-agent-prompt.navigation-open .workshop-rail.left {position:absolute;inset:0 auto 0 0;width:min(85%,300px)!important;z-index:2;box-shadow:8px 0 24px rgba(0,0,0,.3)}}
+.workshop-agent-resizer {position:relative;min-width:5px;cursor:col-resize;touch-action:none;z-index:3;background:transparent}
+.workshop-agent-resizer:hover,.workshop-agent-resizer.is-dragging,.workshop-agent-resizer:focus-visible {background:var(--lumiverse-primary-025,rgba(255,255,255,.18));outline:0}
+.workshop-agent-nav-resizer {display:none;grid-column:2;grid-row:1}
+.workshop-agent-prompt.navigation-open .workshop-agent-nav-resizer {display:block}
+.workshop-shell.agent-mode:not(.preview-collapsed) .workshop-preview-resizer {grid-column:1;grid-row:2;cursor:row-resize}
+.workshop-shell.agent-mode:not(.preview-collapsed) .workshop-preview-resizer::after {inset:2px 0}
+.workshop-agent-metrics {font:11px/1.5 var(--lumiverse-font-mono,monospace);color:var(--lumiverse-text-muted);overflow-wrap:anywhere}
+@media(max-width:1100px){.workshop-agent-prompt.navigation-open .workshop-agent-nav-resizer {display:none}.workshop-agent-prompt.navigation-open {grid-template-columns:minmax(0,1fr)}.workshop-shell.agent-mode .workshop-agent-prompt.navigation-open .workshop-rail.left {position:absolute;inset:0 auto 0 0;width:min(85%,300px)!important;z-index:2;box-shadow:8px 0 24px rgba(0,0,0,.3)}}
 @media(max-width:900px){
+ .workshop-agent-chat-resizer {display:none}
  .workshop-agent-columns {grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;overflow:auto}
  .workshop-agent .workshop-agent-content {flex:none;min-height:0}
  .workshop-agent .workshop-preview-label,.workshop-agent .workshop-preview-status,.workshop-agent [data-action="preview-entries-collapse"] {display:none}
@@ -5649,7 +6214,7 @@ var AGENT_CSS = `
  .workshop-agent [data-agent="content"] {height:230px;flex:none}
  .workshop-agent-settings {grid-template-columns:1fr;padding:14px}
  .workshop-agent-chat-footer {padding:0 14px 14px}
- .workshop-agent {grid-template-rows:minmax(0,1fr) 150px}
+ .workshop-agent {grid-template-rows:minmax(0,1fr) 5px minmax(80px,min(50%,var(--wk-preview-height,150px)))}
  .workshop-shell.agent-mode .workshop-header-brand {display:none}
 }
 `;
@@ -5671,6 +6236,9 @@ class AgentWorkspace {
   history = [];
   unsubscribe;
   timer = null;
+  startedAt = 0;
+  usage;
+  resizeCleanups = [];
   configId = uuid();
   disposed = false;
   modelFetch = null;
@@ -5686,7 +6254,29 @@ class AgentWorkspace {
     this.element.className = "workshop-agent";
     this.element.setAttribute("aria-label", "Agent workspace");
     const fieldId = uuid();
-    this.element.innerHTML = `<div class="workshop-agent-columns"><div class="workshop-agent-prompt"><section class="workshop-agent-editor" aria-label="Draft prompt editor"><div class="workshop-agent-editor-heading"><button class="workshop-text-button workshop-agent-nav-toggle" type="button" data-agent="prompts" aria-controls="${fieldId}-prompts" aria-expanded="false" aria-label="Open agent prompts">${AGENT_ICONS.sidebar}</button><h2>Prompt draft</h2></div><p>All edits stay local until Apply.</p><p class="workshop-agent-block-name" data-agent="block-name"></p><label class="workshop-agent-content">Draft content<textarea data-agent="content" spellcheck="false"></textarea></label><details><summary>Inspect mounted context</summary><p>Includes current values, preview mocks, diagnostics, settings and regex metadata. Only this mounted preset is available to the agent.</p><pre data-agent="context"></pre></details></section></div><section class="workshop-agent-chat" aria-label="Preset assistant"><div class="workshop-agent-settings"><div><label for="${fieldId}-connection">Lumi connection</label><select id="${fieldId}-connection" data-agent="connection"><option value="">Loading connections…</option></select></div><div><label for="${fieldId}-model">Model</label><div class="workshop-agent-model-control"><input id="${fieldId}-model" data-agent="model" list="${fieldId}-models" placeholder="Connection default" maxlength="500" autocomplete="off"><datalist id="${fieldId}-models" data-agent="models"></datalist><button type="button" class="workshop-text-button" data-agent="refresh-models" aria-label="Refresh models" title="Refresh models">${AGENT_ICONS.refresh}</button></div><span class="workshop-agent-model-status" data-agent="model-status" role="status"></span></div><p>Use the connection default, or enter a model ID. Edits stay local until Apply.</p></div><div class="workshop-agent-log" data-agent="log" aria-label="Conversation"></div><div class="workshop-agent-chat-footer"><details class="workshop-agent-tools"><summary>Tool activity</summary><div class="workshop-agent-tools-body"><pre data-agent="activity"></pre><details class="workshop-agent-compatibility"><summary>PresetTools compatibility</summary><label for="${fieldId}-server">PresetTools compatibility</label><select id="${fieldId}-server" data-agent="server"><option value="">Built-in tools</option></select></details></div></details><div class="workshop-agent-status" data-agent="status" role="status"></div><button type="button" class="workshop-text-button" data-agent="retry" hidden>Retry last request</button><form class="workshop-agent-composer"><label class="workshop-agent-sr-only" for="${fieldId}-instruction">Ask the preset assistant</label><textarea id="${fieldId}-instruction" data-agent="instruction" rows="2" placeholder="Review diagnostics, or describe an edit…" required maxlength="30000"></textarea><button class="workshop-agent-send" type="submit" data-agent="send" aria-label="Send" title="Send" disabled>${AGENT_ICONS.send}</button></form></div></section></div>`;
+    this.element.innerHTML = `<div class="workshop-agent-columns"><div class="workshop-agent-prompt"><section class="workshop-agent-editor" aria-label="Draft prompt editor"><div class="workshop-agent-editor-heading"><button class="workshop-text-button workshop-agent-nav-toggle" type="button" data-agent="prompts" aria-controls="${fieldId}-prompts" aria-expanded="false" aria-label="Open agent prompts">${AGENT_ICONS.sidebar}</button><h2>Prompt draft</h2></div><p>All edits stay local until Apply.</p><p class="workshop-agent-block-name" data-agent="block-name"></p><label class="workshop-agent-content">Draft content<textarea data-agent="content" spellcheck="false"></textarea></label><details><summary>Inspect mounted context</summary><p>Includes current values, preview mocks, diagnostics, settings and regex metadata. Only this mounted preset is available to the agent.</p><pre data-agent="context"></pre></details></section><div class="workshop-agent-resizer workshop-agent-nav-resizer" role="separator" aria-label="Resize agent prompt navigation" aria-orientation="vertical" tabindex="0"></div></div><div class="workshop-agent-resizer workshop-agent-chat-resizer" role="separator" aria-label="Resize agent editor and assistant" aria-orientation="vertical" tabindex="0"></div><section class="workshop-agent-chat" aria-label="Preset assistant"><div class="workshop-agent-settings"><div><label for="${fieldId}-connection">Lumi connection</label><select id="${fieldId}-connection" data-agent="connection"><option value="">Loading connections…</option></select></div><div><label for="${fieldId}-model">Model</label><div class="workshop-agent-model-control"><input id="${fieldId}-model" data-agent="model" list="${fieldId}-models" placeholder="Connection default" maxlength="500" autocomplete="off"><datalist id="${fieldId}-models" data-agent="models"></datalist><button type="button" class="workshop-text-button" data-agent="refresh-models" aria-label="Refresh models" title="Refresh models">${AGENT_ICONS.refresh}</button></div><span class="workshop-agent-model-status" data-agent="model-status" role="status"></span></div><p>Use the connection default, or enter a model ID. Edits stay local until Apply.</p></div><div class="workshop-agent-log" data-agent="log" aria-label="Conversation"></div><div class="workshop-agent-chat-footer"><details class="workshop-agent-tools"><summary>Tool activity</summary><div class="workshop-agent-tools-body"><pre data-agent="activity"></pre><details class="workshop-agent-compatibility"><summary>PresetTools compatibility</summary><label for="${fieldId}-server">PresetTools compatibility</label><select id="${fieldId}-server" data-agent="server"><option value="">Built-in tools</option></select></details></div></details><div class="workshop-agent-metrics" data-agent="metrics" aria-label="Agent run elapsed time and token usage">No run yet</div><div class="workshop-agent-status" data-agent="status" role="status"></div><button type="button" class="workshop-text-button" data-agent="retry" hidden>Retry last request</button><form class="workshop-agent-composer"><label class="workshop-agent-sr-only" for="${fieldId}-instruction">Ask the preset assistant</label><textarea id="${fieldId}-instruction" data-agent="instruction" rows="2" placeholder="Review diagnostics, or describe an edit…" required maxlength="30000"></textarea><button class="workshop-agent-send" type="submit" data-agent="send" aria-label="Send" title="Send" disabled>${AGENT_ICONS.send}</button></form></div></section></div>`;
+    const columns = this.element.querySelector(".workshop-agent-columns");
+    const prompt = this.element.querySelector(".workshop-agent-prompt");
+    const chatHandle = this.element.querySelector(".workshop-agent-chat-resizer");
+    const navHandle = this.element.querySelector(".workshop-agent-nav-resizer");
+    const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+    this.resizeCleanups.push(agentResizer(chatHandle, {
+      read: () => prompt.getBoundingClientRect().width,
+      write: (value) => {
+        const width = columns.clientWidth, editor = clamp(value, 260, width - 325);
+        this.element.style.setProperty("--wk-agent-chat", `${width - editor - 5}px`);
+        chatHandle.setAttribute("aria-valuenow", String(Math.round(editor)));
+      },
+      enabled: () => window.innerWidth > 900
+    }), agentResizer(navHandle, {
+      read: () => options.navigation.getBoundingClientRect().width,
+      write: (value) => {
+        const size = clamp(value, 150, prompt.clientWidth / 2);
+        this.element.style.setProperty("--wk-agent-nav", `${size}px`);
+        navHandle.setAttribute("aria-valuenow", String(Math.round(size)));
+      },
+      enabled: () => this.navigationOpen && window.innerWidth > 1100
+    }));
     const navigation = options.navigation;
     this.navigationHome = { parent: navigation.parentNode, next: navigation.nextSibling, id: navigation.id, label: navigation.getAttribute("aria-label"), hidden: navigation.hidden, buttonLabel: navigation.querySelector('[data-action="left"]').getAttribute("aria-label") };
     navigation.id = `${fieldId}-prompts`;
@@ -5718,12 +6308,9 @@ class AgentWorkspace {
     });
     this.area("content").addEventListener("input", () => {
       try {
-        const preset = options.snapshot(), baseline = presetFingerprint(preset);
-        const block = preset.blocks.find((b) => b.id === this.selectedId);
-        if (!block || block.isLocked || preset.blocks.filter((b) => b.id === block.id).length !== 1)
-          throw Error("This prompt cannot be edited.");
-        block.content = this.area("content").value;
-        options.stage(preset, baseline);
+        if (!this.selectedId)
+          throw Error("Choose a prompt first.");
+        options.editContent(this.selectedId, this.area("content").value);
       } catch (error) {
         this.status(error instanceof Error ? error.message : "Could not stage this edit.");
       }
@@ -5745,6 +6332,7 @@ class AgentWorkspace {
         this.run();
       }
     });
+    this.element.querySelector('[data-agent="context"]').closest("details").addEventListener("toggle", () => this.refreshContext());
     this.refresh();
     ctx.sendToBackend({ type: "workshop:agent-config", requestId: this.configId });
   }
@@ -5821,7 +6409,7 @@ class AgentWorkspace {
     send.setAttribute("aria-label", this.busy ? "Stop" : "Send");
     send.title = this.busy ? "Stop" : "Send";
     send.innerHTML = this.busy ? AGENT_ICONS.stop : AGENT_ICONS.send;
-    this.area("content").readOnly = this.busy || !!this.options.snapshot().blocks.find((b) => b.id === this.selectedId)?.isLocked;
+    this.area("content").readOnly = this.busy || !!this.options.blocks().find((b) => b.id === this.selectedId)?.isLocked;
     this.button("refresh-models").disabled = this.busy || !!this.modelFetch || !this.select("connection").value;
     this.modelInput().disabled = this.busy || !this.select("connection").value;
     this.select("connection").disabled = this.busy;
@@ -5841,18 +6429,26 @@ class AgentWorkspace {
   refresh() {
     if (this.disposed)
       return;
-    const preset = this.options.snapshot();
-    if (!preset.blocks.some((b) => b.id === this.selectedId)) {
-      this.selectedId = (preset.blocks.find((b) => b.marker !== "category") ?? preset.blocks[0])?.id ?? null;
+    const blocks = this.options.blocks();
+    if (!blocks.some((b) => b.id === this.selectedId)) {
+      this.selectedId = (blocks.find((b) => b.marker !== "category") ?? blocks[0])?.id ?? null;
       if (this.element.isConnected)
         this.options.onSelection(this.selectedId);
     }
     this.renderContent();
-    this.element.querySelector('[data-agent="context"]').textContent = JSON.stringify({ preset, ...this.options.context() }, null, 2);
-    this.updateControls();
+    this.refreshContext();
+  }
+  refreshContext() {
+    const context = this.element.querySelector('[data-agent="context"]');
+    if (!context.closest("details").open) {
+      if (context.textContent)
+        context.textContent = "";
+      return;
+    }
+    context.textContent = JSON.stringify({ preset: this.options.snapshot(), ...this.options.context() }, null, 2);
   }
   renderContent() {
-    const block = this.options.snapshot().blocks.find((b) => b.id === this.selectedId);
+    const block = this.options.blocks().find((b) => b.id === this.selectedId);
     if (this.area("content").value !== (block?.content ?? ""))
       this.area("content").value = block?.content ?? "";
     this.area("content").disabled = !block;
@@ -5863,7 +6459,7 @@ class AgentWorkspace {
     return this.selectedId;
   }
   selectBlock(id, reveal = false, focus = true) {
-    if (id && !this.options.snapshot().blocks.some((b) => b.id === id))
+    if (id && !this.options.blocks().some((b) => b.id === id))
       return;
     this.selectedId = id;
     this.renderContent();
@@ -5892,6 +6488,8 @@ class AgentWorkspace {
     this.button("prompts").setAttribute("aria-expanded", String(open));
     this.button("prompts").setAttribute("aria-label", open ? "Close agent prompts" : "Open agent prompts");
     this.button("prompts").title = open ? "Close prompts" : "Open prompts";
+    if (open && this.element.isConnected)
+      this.options.onSelection(this.selectedId);
   }
   resizeComposer() {
     const input = this.area("instruction");
@@ -5906,6 +6504,10 @@ class AgentWorkspace {
       this.request = { id: uuid(), fingerprint: presetFingerprint(preset), instruction, before: structuredClone(preset.blocks), history: [...this.history, { role: "user", content: instruction }] };
       this.failedInstruction = null;
       this.busy = true;
+      this.startedAt = Date.now();
+      this.usage = undefined;
+      this.renderMetrics();
+      this.timer = setInterval(() => this.renderMetrics(), 1000);
       this.updateControls();
       this.status("Working in a detached draft…");
       if (!retryInstruction)
@@ -5914,13 +6516,15 @@ class AgentWorkspace {
         this.thinking?.parentElement?.remove();
       const thinking = document.createElement("details"), summary = document.createElement("summary");
       thinking.className = "workshop-agent-thinking";
-      thinking.hidden = true;
+      thinking.open = true;
       summary.textContent = "Thinking";
       this.thinking = document.createElement("pre");
+      this.thinking.textContent = "Waiting for thinking text from the connection…";
       thinking.append(summary, this.thinking);
-      this.element.querySelector('[data-agent="log"]').append(thinking);
+      const log = this.element.querySelector('[data-agent="log"]');
+      log.append(thinking);
+      log.scrollTop = log.scrollHeight;
       this.element.querySelector('[data-agent="activity"]').textContent = "";
-      this.timer = setTimeout(() => this.cancel("Agent timed out. No generated changes were staged.", true), 125000);
       this.dispatch({ type: "workshop:agent-run", requestId: this.request.id, connectionId: this.select("connection").value, model: this.modelInput().value.trim(), serverId: this.select("server").value, instruction, history: this.history, preset, context: this.options.context() });
       if (!retryInstruction)
         this.area("instruction").value = "";
@@ -5959,11 +6563,20 @@ class AgentWorkspace {
       return;
     if (p.type === "workshop:agent-thinking") {
       if (this.thinking && p.content) {
-        this.thinking.parentElement.hidden = false;
-        this.thinking.textContent += `${this.thinking.textContent ? `
-
-` : ""}${p.content}`;
+        if (this.thinking.dataset.received !== "true") {
+          this.thinking.textContent = "";
+          this.thinking.dataset.received = "true";
+        }
+        const follow = this.thinking.scrollTop + this.thinking.clientHeight >= this.thinking.scrollHeight - 24;
+        this.thinking.textContent += p.content;
+        if (follow)
+          this.thinking.scrollTop = this.thinking.scrollHeight;
       }
+      return;
+    }
+    if (p.type === "workshop:agent-usage") {
+      this.usage = p.usage;
+      this.renderMetrics();
       return;
     }
     if (p.type === "workshop:agent-progress") {
@@ -5976,9 +6589,7 @@ class AgentWorkspace {
     const request = this.request;
     this.request = null;
     this.busy = false;
-    if (this.timer)
-      clearTimeout(this.timer);
-    this.timer = null;
+    this.finishMetrics();
     try {
       if (p.error)
         throw Error(p.error);
@@ -5993,7 +6604,7 @@ class AgentWorkspace {
         if (primary.after)
           this.selectBlock(primary.id, true, false);
         const card = renderAgentChanges(changes, primary.id, (id) => {
-          if (!this.options.snapshot().blocks.some((block) => block.id === id)) {
+          if (!this.options.blocks().some((block) => block.id === id)) {
             this.status("This prompt is no longer in the current draft.");
             return;
           }
@@ -6014,15 +6625,30 @@ class AgentWorkspace {
     this.refresh();
     this.area("instruction").focus({ preventScroll: true });
   }
+  renderMetrics() {
+    const elapsed = Math.max(0, Math.floor((Date.now() - this.startedAt) / 1000));
+    const u = this.usage;
+    this.element.querySelector('[data-agent="metrics"]').textContent = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")} elapsed · ${u ? `${u.total.toLocaleString()} tokens${u.incomplete ? " reported (partial; some usage unavailable)" : ""} · ${u.rounds} rounds · ${u.calls} tool calls` : "Tokens unavailable until reported by connection"}`;
+  }
+  finishMetrics() {
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+      this.renderMetrics();
+    }
+    if (this.thinking && this.thinking.dataset.received !== "true")
+      this.thinking.textContent = "No thinking text was returned by the connection.";
+  }
   cancel(message = "Stopped. No generated changes were staged.", retry = false) {
     this.failedInstruction = retry ? this.request?.instruction ?? null : null;
-    if (this.request)
-      this.ctx.sendToBackend({ type: "workshop:agent-cancel", requestId: this.request.id });
+    if (this.request) {
+      try {
+        this.ctx.sendToBackend({ type: "workshop:agent-cancel", requestId: this.request.id });
+      } catch {}
+    }
     this.request = null;
     this.busy = false;
-    if (this.timer)
-      clearTimeout(this.timer);
-    this.timer = null;
+    this.finishMetrics();
     this.status(message);
     this.updateControls();
   }
@@ -6033,6 +6659,7 @@ class AgentWorkspace {
     dialog.className = "workshop-agent-exit";
     dialog.setAttribute("aria-labelledby", titleId);
     dialog.innerHTML = `<h2 id="${titleId}">Leave agent mode?</h2><p>Keep drafts returns to Workshop with all local edits intact. Discard removes all unsynced Workshop edits. A running agent will be stopped. Neither option applies changes.</p><button class="workshop-text-button" data-choice="keep">Keep drafts and leave</button><button class="workshop-text-button" data-choice="discard">Discard drafts and leave</button><button class="workshop-text-button" data-choice="stay" autofocus>Stay</button>`;
+    const previous = document.activeElement;
     this.element.append(dialog);
     this.exitDialog = dialog;
     return new Promise((resolve) => {
@@ -6041,6 +6668,8 @@ class AgentWorkspace {
         dialog.remove();
         this.exitDialog = null;
         this.finishExit = null;
+        if (previous?.isConnected)
+          previous.focus({ preventScroll: true });
         resolve(choice);
       };
       dialog.addEventListener("cancel", (e) => {
@@ -6056,6 +6685,9 @@ class AgentWorkspace {
     });
   }
   destroy() {
+    for (const cleanup of this.resizeCleanups)
+      cleanup();
+    this.resizeCleanups = [];
     this.modelFetch?.abort();
     this.modelFetch = null;
     this.cancel();
@@ -6648,19 +7280,37 @@ function installFullscreenModalChrome(root) {
     return () => {};
   const targets = [body, container, backdrop, hostHeader].filter((entry) => entry instanceof HTMLElement);
   const snapshots = targets.map((element) => ({ element, style: element.getAttribute("style") }));
-  Object.assign(backdrop.style, {
+  const rules = [];
+  rules.push([backdrop, {
     alignItems: "stretch",
     justifyContent: "stretch",
     top: "var(--app-interactive-safe-top, 0px)",
     bottom: "auto",
     height: "var(--app-interactive-viewport-height, calc(100dvh - var(--app-interactive-safe-top, 0px)))",
     padding: "0"
-  });
-  Object.assign(container.style, { width: "100%", maxWidth: "none", height: "100%", maxHeight: "none", borderRadius: "0", border: "0" });
-  Object.assign(body.style, { padding: "0", overflow: "hidden", minHeight: "0", height: "100%" });
+  }]);
+  rules.push([container, { width: "100%", maxWidth: "none", height: "100%", maxHeight: "none", borderRadius: "0", border: "0" }]);
+  rules.push([body, { padding: "0", overflow: "hidden", minHeight: "0", height: "100%" }]);
   if (hostHeader instanceof HTMLElement)
-    hostHeader.style.display = "none";
+    rules.push([hostHeader, { display: "none" }]);
+  const owned = rules.map(([element, styles]) => {
+    const normalized = document.createElement("div").style;
+    Object.assign(normalized, styles);
+    return { element, properties: Array.from(normalized).map((name) => [name, normalized.getPropertyValue(name)]) };
+  });
+  const enforce = () => {
+    for (const { element, properties } of owned)
+      for (const [name, value] of properties) {
+        if (element.style.getPropertyValue(name) !== value)
+          element.style.setProperty(name, value);
+      }
+  };
+  enforce();
+  const geometryObserver = new MutationObserver(enforce);
+  for (const { element } of owned)
+    geometryObserver.observe(element, { attributes: true, attributeFilter: ["style"] });
   return () => {
+    geometryObserver.disconnect();
     for (const snapshot of snapshots) {
       if (snapshot.style === null)
         snapshot.element.removeAttribute("style");
@@ -6669,7 +7319,7 @@ function installFullscreenModalChrome(root) {
     }
   };
 }
-function createWorkshopSession(ctx, onClosed) {
+function createWorkshopSession(ctx, onClosed, notices) {
   const initialState = ctx.ui.presetEditor.getState();
   const initialValue = editorValueFromHost(ctx);
   if (!initialState.open || !initialState.presetId || !initialState.preset || !initialValue)
@@ -6699,6 +7349,7 @@ function createWorkshopSession(ctx, onClosed) {
         <button class="workshop-mini-button" type="button" data-action="discard-drafts" aria-label="Discard drafts" title="Discard all local prompt drafts" disabled>↶</button>
         <button class="workshop-icon-button" type="button" data-action="backups" aria-label="Preset backups" title="Preset backups">${ICONS.backups}</button>
         <button class="workshop-icon-button workshop-mobile-only" type="button" data-action="mobile-right" aria-label="Open variables">${ICONS.left}</button>
+        <button class="workshop-icon-button" type="button" data-action="whats-new" aria-label="What's new" title="What's new">${UPDATE_NOTICE_ICON}</button>
         <button class="workshop-icon-button" type="button" data-action="close" aria-label="Close Workshop">${ICONS.close}</button>
       </div>
     </header>
@@ -6803,9 +7454,11 @@ function createWorkshopSession(ctx, onClosed) {
   let agentWorkspace = null;
   let agentDraftsPending = false;
   let agentBaseline = null;
+  let agentHostChanged = false;
   let closeBackups = null;
   let closeIssueReview = null;
   let activeReviewSurface = null;
+  const promptAnalysis = new WorkshopPromptAnalysis;
   const variableSandbox = new WorkshopVariableSandbox;
   let destroyed = false;
   let canonicalValue = initialValue;
@@ -6843,18 +7496,23 @@ function createWorkshopSession(ctx, onClosed) {
   const collapsedCategories = new Set;
   const variablePaneScroll = new Map;
   const cleanups = [restoreHostModalChrome];
-  const referenceView = new ReferenceView(ctx, sessionPresetId);
+  const referenceView = new ReferenceView(ctx, sessionPresetId, () => effectiveValue().blocks);
   previewElement.append(referenceView.element);
   cleanups.push(() => referenceView.destroy());
   let editor;
   let secondaryEditor;
+  let derivedIndexDirty = false;
+  let presentationTimer = null;
   function recomputeDerived() {
     derivedValue = overlaySelectedDrafts(localValue(), [
       { selectedBlockId, value: primaryDraftValue },
       { selectedBlockId: secondaryBlockId, value: secondaryDraftValue }
     ]);
-    variableSandbox.overlay(derivedValue.blocks, derivedValue.promptVariableValues);
-    derivedIndex = buildVariableIndex(derivedValue.blocks, derivedValue.promptVariableValues);
+    derivedIndexDirty = true;
+    promptAnalysis.prune(derivedValue.blocks);
+    refreshMockControls();
+  }
+  function refreshMockControls() {
     const resetMocks = root.querySelector('[data-action="reset-mocks"]');
     resetMocks.disabled = variableSandbox.size === 0;
     resetMocks.textContent = variableSandbox.size ? `Reset mocks (${variableSandbox.size})` : "Reset mocks";
@@ -6869,6 +7527,12 @@ function createWorkshopSession(ctx, onClosed) {
     return derivedValue;
   }
   function variableIndex() {
+    if (derivedIndexDirty) {
+      derivedIndex = buildVariableIndex(derivedValue.blocks, derivedValue.promptVariableValues, promptAnalysis);
+      variableSandbox.overlay(derivedValue.blocks, derivedValue.promptVariableValues, promptAnalysis);
+      derivedIndexDirty = false;
+    }
+    refreshMockControls();
     return derivedIndex;
   }
   function blockById(blockId) {
@@ -7044,6 +7708,8 @@ function createWorkshopSession(ctx, onClosed) {
     rightRailButton.setAttribute("aria-label", rightRailButton.title);
   }
   function renderPrompts() {
+    if (agentWorkspace ? promptList.closest(".workshop-rail").hidden : window.innerWidth <= MOBILE_BREAKPOINT ? !root.classList.contains("mobile-left-open") : root.classList.contains("left-collapsed"))
+      return;
     root.querySelector('[data-action="manage-prompts"]').disabled = applyingDrafts || Boolean(agentWorkspace);
     root.querySelector(".workshop-preset-tools").hidden = Boolean(selectedBlockId || secondaryBlockId || agentWorkspace);
     const activeBlockId = agentWorkspace?.selectedBlockId ?? selectedBlockId;
@@ -7059,7 +7725,7 @@ function createWorkshopSession(ctx, onClosed) {
     let visible = 0;
     const blockMatches = (block) => !query || promptBlockSearchText(block).includes(query);
     const makeMeta = (block) => {
-      const stats = blockVariableStats(block);
+      const stats = promptAnalysis.stats(block);
       const meta = document.createElement("span");
       meta.className = "workshop-row-meta";
       if (stats.definitions > 0) {
@@ -7399,6 +8065,20 @@ function createWorkshopSession(ctx, onClosed) {
     }
     container.append(detail);
   }
+  function scheduleDraftPresentation() {
+    if (presentationTimer !== null)
+      return;
+    presentationTimer = setTimeout(() => {
+      presentationTimer = null;
+      if (destroyed)
+        return;
+      renderPrompts();
+      renderVariables();
+      agentWorkspace?.refresh();
+      if (!referenceView.element.hidden)
+        referenceView.refreshComparison();
+    }, 100);
+  }
   function refreshLocalDrafts() {
     if (destroyed || !root.isConnected)
       return;
@@ -7414,6 +8094,7 @@ function createWorkshopSession(ctx, onClosed) {
     schedulePreview();
     scheduleNativeDecoration();
     agentWorkspace?.refresh();
+    referenceView.refreshComparison();
   }
   function discardLocalDrafts() {
     structureDraftsPending = false;
@@ -7503,6 +8184,7 @@ function createWorkshopSession(ctx, onClosed) {
       pendingRestore = null;
       agentDraftsPending = false;
       agentBaseline = agentWorkspace ? presetFingerprint(ctx.ui.presetEditor.getState().preset) : null;
+      agentHostChanged = false;
       await ctx.ui.presetEditor.flush();
       return null;
     } catch (error) {
@@ -7622,14 +8304,19 @@ function createWorkshopSession(ctx, onClosed) {
     agentWorkspace = null;
     workspace.cancel();
     previewHome.insertBefore(previewElement, previewNext);
+    previewHome.insertBefore(previewResizer, previewElement);
     workspace.destroy();
     root.classList.remove("agent-mode");
+    root.classList.toggle("preview-split", previewSplit);
     refreshRailButtons();
     renderPrompts();
+    renderVariables();
     agentButton.textContent = "Agent";
     agentButton.setAttribute("aria-pressed", "false");
     if (choice === "discard")
       discardLocalDrafts();
+    else
+      refreshLocalDrafts();
     agentButton.focus({ preventScroll: true });
   }
   agentButton.addEventListener("click", () => {
@@ -7654,8 +8341,24 @@ function createWorkshopSession(ctx, onClosed) {
       return;
     }
     agentBaseline = presetFingerprint(host);
+    agentHostChanged = false;
     const workspace = new AgentWorkspace(ctx, {
       snapshot: currentBackupSnapshot,
+      blocks: () => localValue().blocks,
+      editContent: (id, content) => {
+        if (destroyed || applyingDrafts)
+          throw Error("Workshop is unavailable for edits.");
+        if (agentHostChanged)
+          throw Error("The host preset changed during agent mode. Changes were not staged; leave and reopen agent mode.");
+        const block = localValue().blocks.find((block) => block.id === id);
+        if (!block || block.isLocked || !issueReview.stage(baseBlocks(), [{ ...block, content }], id))
+          throw Error("This prompt cannot be edited.");
+        agentDraftsPending = issueReview.size > 0 || pendingRestore !== null;
+        recomputeDerived();
+        setDraftStatus();
+        scheduleDraftPresentation();
+        schedulePreview();
+      },
       navigation: root.querySelector(".workshop-rail.left"),
       initialBlockId: selectedBlockId,
       onSelection: (id, reveal) => {
@@ -7710,8 +8413,11 @@ function createWorkshopSession(ctx, onClosed) {
     });
     agentWorkspace = workspace;
     root.classList.add("agent-mode");
+    root.classList.remove("preview-split");
     root.append(workspace.element);
-    workspace.element.append(previewElement);
+    workspace.element.append(previewResizer, previewElement);
+    if (!previewCollapsed)
+      previewCollapseButton.click();
     agentButton.textContent = "Leave agent";
     agentButton.setAttribute("aria-pressed", "true");
     renderPrompts();
@@ -8242,6 +8948,8 @@ function createWorkshopSession(ctx, onClosed) {
     container.append(diagnostics);
   }
   function renderVariables() {
+    if (agentWorkspace || (window.innerWidth <= MOBILE_BREAKPOINT ? !root.classList.contains("mobile-right-open") : root.classList.contains("right-collapsed")))
+      return;
     for (const body of variableList.querySelectorAll("[data-variable-pane-body]")) {
       variablePaneScroll.set(body.dataset.variablePaneBody ?? "", body.scrollTop);
     }
@@ -8591,7 +9299,7 @@ function createWorkshopSession(ctx, onClosed) {
         requestId,
         chatId,
         blocks: value.blocks,
-        promptVariables: variableSandbox.overlay(value.blocks, value.promptVariableValues)
+        promptVariables: variableSandbox.overlay(value.blocks, value.promptVariableValues, promptAnalysis)
       });
     };
     previewTimer = setTimeout(run, immediate ? 0 : PREVIEW_DEBOUNCE_MS);
@@ -8676,6 +9384,8 @@ function createWorkshopSession(ctx, onClosed) {
   editorResizeObserver.observe(secondarySlot);
   cleanups.push(() => primaryObserver.disconnect(), () => secondaryObserver.disconnect(), () => editorResizeObserver.disconnect());
   const onViewportResize = () => {
+    renderPrompts();
+    renderVariables();
     scheduleNativeDecoration();
   };
   window.addEventListener("resize", onViewportResize);
@@ -8715,6 +9425,8 @@ function createWorkshopSession(ctx, onClosed) {
     if (!next)
       return false;
     retainEditorDrafts(["primary", "secondary"]);
+    if (agentWorkspace && agentBaseline !== null && presetFingerprint(state.preset) !== agentBaseline)
+      agentHostChanged = true;
     canonicalValue = next;
     latestPresetName = state.preset.name;
     presetName.textContent = pendingRestore?.preset.name ?? latestPresetName;
@@ -8742,6 +9454,7 @@ function createWorkshopSession(ctx, onClosed) {
     scheduleNativeDecoration();
     schedulePreview();
     agentWorkspace?.refresh();
+    referenceView.refreshComparison();
     return true;
   }
   const editorGenerations = { primary: 0, secondary: 0 };
@@ -8768,9 +9481,7 @@ function createWorkshopSession(ctx, onClosed) {
           secondaryDraftValue = value;
         recomputeDerived();
         setDraftStatus();
-        renderPrompts();
-        renderVariables();
-        scheduleNativeDecoration();
+        scheduleDraftPresentation();
         schedulePreview();
       },
       onChange: (value) => {
@@ -8830,6 +9541,8 @@ function createWorkshopSession(ctx, onClosed) {
     destroyed = true;
     if (previewTimer)
       clearTimeout(previewTimer);
+    if (presentationTimer !== null)
+      clearTimeout(presentationTimer);
     if (decorationFrame !== null)
       cancelAnimationFrame(decorationFrame);
     if (activePreviewRequestId) {
@@ -8884,7 +9597,7 @@ function createWorkshopSession(ctx, onClosed) {
   cleanups.push(backendUnsubscribe);
   const onKeyDown = (event) => {
     if (event.key === "Escape") {
-      if (root.querySelector("dialog[open]") || activeReviewSurface?.querySelector("dialog[open]"))
+      if (root.querySelector("dialog[open]") || activeReviewSurface?.querySelector("dialog[open]") || document.querySelector(".workshop-update-dialog[open]"))
         return;
       if (agentWorkspace?.closeNavigation())
         return;
@@ -8963,21 +9676,25 @@ function createWorkshopSession(ctx, onClosed) {
       return;
     }
     root.classList.toggle("left-collapsed");
+    renderPrompts();
     refreshRailButtons();
     scheduleNativeDecoration();
   });
   rightRailButton.addEventListener("click", () => {
     root.classList.toggle("right-collapsed");
+    renderVariables();
     refreshRailButtons();
     scheduleNativeDecoration();
   });
   root.querySelector('[data-action="mobile-left"]').addEventListener("click", () => {
     root.classList.toggle("mobile-left-open");
     root.classList.remove("mobile-right-open");
+    renderPrompts();
   });
   root.querySelector('[data-action="mobile-right"]').addEventListener("click", () => {
     root.classList.toggle("mobile-right-open");
     root.classList.remove("mobile-left-open");
+    renderVariables();
   });
   root.querySelector('[data-action="refresh"]').addEventListener("click", () => {
     if (previewTab === "reference")
@@ -9058,7 +9775,7 @@ function createWorkshopSession(ctx, onClosed) {
     previewResizer.setPointerCapture(event.pointerId);
     previewResizer.classList.add("is-dragging");
     const style = getComputedStyle(root);
-    const sideMode = previewSplit && window.innerWidth > MOBILE_BREAKPOINT;
+    const sideMode = !agentWorkspace && previewSplit && window.innerWidth > MOBILE_BREAKPOINT;
     const start = sideMode ? Number.parseFloat(style.getPropertyValue("--wk-preview-width")) || 430 : Number.parseFloat(style.getPropertyValue("--wk-preview-height")) || 300;
     const startPoint = sideMode ? event.clientX : event.clientY;
     const onMove = (move) => {
@@ -9103,6 +9820,7 @@ function createWorkshopSession(ctx, onClosed) {
   refreshRailButtons();
   scheduleNativeDecoration();
   schedulePreview(true);
+  cleanups.push(notices.enter(root));
   return {
     destroy: closeWorkshop,
     focus() {
@@ -9124,7 +9842,8 @@ function setup(ctx) {
   }
 }
 function setupWorkshop(ctx) {
-  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS);
+  const notices = new UpdateNotices(ctx);
+  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS + UPDATE_NOTICE_CSS);
   const toolbarRoot = ctx.ui.mount("preset_editor_toolbar");
   const launcher = button("workshop-launcher", "Open Workshop", `${ICONS.workshop}<span>Workshop</span>`);
   toolbarRoot.classList.add("workshop-toolbar-root");
@@ -9142,7 +9861,7 @@ function setupWorkshop(ctx) {
     try {
       session = createWorkshopSession(ctx, () => {
         session = null;
-      });
+      }, notices);
       if (!session)
         console.warn("[Workshop] Cannot open without an active Loom preset draft.");
     } finally {
@@ -9158,6 +9877,7 @@ function setupWorkshop(ctx) {
     }
   });
   return () => {
+    notices.destroy();
     launcher.removeEventListener("click", open);
     unsubscribe();
     toolbarRoot.replaceChildren();

@@ -130,7 +130,7 @@ try {
     assert.equal(await page.evaluate(() => window.mounts - window.destroys), 2)
     // Exercise both real bundles through a controlled ephemeral-storage boundary.
     await page.reload()
-    await page.evaluate(() => localStorage.clear())
+    await page.evaluate(() => { for (const key of Object.keys(localStorage)) if (key !== 'settings:fixture-user:preferences/update-notice.json') localStorage.removeItem(key) })
     await page.getByRole('button', { name: 'Open Workshop', exact: true }).click()
     await selectPrompt('one')
     await page.locator('[data-role="editor-mount"]').getByLabel('Native content').fill('manual local')

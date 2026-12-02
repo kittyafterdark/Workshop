@@ -14,7 +14,7 @@ describe('Workshop frontend layout contract', () => {
     expect(source).toContain("height: 'var(--app-interactive-viewport-height, calc(100dvh - var(--app-interactive-safe-top, 0px)))'")
     expect(source).toContain("padding: '0'")
     expect(source).toContain("width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none'")
-    expect(source).toContain("hostHeader.style.display = 'none'")
+    expect(source).toContain("rules.push([hostHeader, { display: 'none' }])")
     expect(source).toContain("height: 100%;\n  min-height: 0;")
   })
 

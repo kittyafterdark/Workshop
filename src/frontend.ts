@@ -1,3 +1,4 @@
+import { UpdateNotices, UPDATE_NOTICE_CSS, UPDATE_NOTICE_ICON } from './update-notice-view.js'
 import { bindFrontendUuid, uuid } from './uuid.js'
 import type {
   AssemblyBreakdownEntryDTO,
@@ -15,10 +16,10 @@ import { isWorkshopBackendMessage, isWorkshopBackupResponse, type WorkshopBackup
 import { PresetRestoreDraft, presetFingerprint } from './backup-core.js'
 import { AutomaticBackups, DEFAULT_BACKUP_SETTINGS, isBackupSettings, type BackupSettings } from './backup-settings.js'
 import {
+  WorkshopPromptAnalysis,
   WorkshopVariableSandbox,
   WorkshopIssueReview,
   buildReviewIssues,
-  blockVariableStats,
   buildVariableIndex,
   computePromptGroups,
   draftSlotsDiscardedBySelection,
@@ -606,19 +607,37 @@ function installFullscreenModalChrome(root: HTMLElement): () => void {
   const targets = [body, container, backdrop, hostHeader].filter((entry): entry is HTMLElement => entry instanceof HTMLElement)
   const snapshots = targets.map((element) => ({ element, style: element.getAttribute('style') }))
 
-  Object.assign(backdrop.style, {
+  const rules: Array<[HTMLElement, Record<string, string>]> = []
+  rules.push([backdrop, {
     alignItems: 'stretch',
     justifyContent: 'stretch',
     top: 'var(--app-interactive-safe-top, 0px)',
     bottom: 'auto',
     height: 'var(--app-interactive-viewport-height, calc(100dvh - var(--app-interactive-safe-top, 0px)))',
     padding: '0',
+  }])
+  rules.push([container, { width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: '0', border: '0' }])
+  rules.push([body, { padding: '0', overflow: 'hidden', minHeight: '0', height: '100%' }])
+  if (hostHeader instanceof HTMLElement) rules.push([hostHeader, { display: 'none' }])
+
+  // Normalize CSS values once (e.g. 0 becomes 0px) so our style observer cannot loop.
+  const owned = rules.map(([element, styles]) => {
+    const normalized = document.createElement('div').style
+    Object.assign(normalized, styles)
+    return { element, properties: Array.from(normalized).map(name => [name, normalized.getPropertyValue(name)] as const) }
   })
-  Object.assign(container.style, { width: '100%', maxWidth: 'none', height: '100%', maxHeight: 'none', borderRadius: '0', border: '0' })
-  Object.assign(body.style, { padding: '0', overflow: 'hidden', minHeight: '0', height: '100%' })
-  if (hostHeader instanceof HTMLElement) hostHeader.style.display = 'none'
+  const enforce = () => {
+    for (const { element, properties } of owned) for (const [name, value] of properties) {
+      if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value)
+    }
+  }
+  enforce()
+  // Spindle refreshes inline modal geometry on resize, scale and keyboard viewport changes.
+  const geometryObserver = new MutationObserver(enforce)
+  for (const { element } of owned) geometryObserver.observe(element, { attributes: true, attributeFilter: ['style'] })
 
   return () => {
+    geometryObserver.disconnect()
     for (const snapshot of snapshots) {
       if (snapshot.style === null) snapshot.element.removeAttribute('style')
       else snapshot.element.setAttribute('style', snapshot.style)
@@ -626,7 +645,7 @@ function installFullscreenModalChrome(root: HTMLElement): () => void {
   }
 }
 
-function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void): WorkshopSession | null {
+function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void, notices: UpdateNotices): WorkshopSession | null {
   const initialState = ctx.ui.presetEditor.getState()
   const initialValue = editorValueFromHost(ctx)
   if (!initialState.open || !initialState.presetId || !initialState.preset || !initialValue) return null
@@ -656,6 +675,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
         <button class="workshop-mini-button" type="button" data-action="discard-drafts" aria-label="Discard drafts" title="Discard all local prompt drafts" disabled>↶</button>
         <button class="workshop-icon-button" type="button" data-action="backups" aria-label="Preset backups" title="Preset backups">${ICONS.backups}</button>
         <button class="workshop-icon-button workshop-mobile-only" type="button" data-action="mobile-right" aria-label="Open variables">${ICONS.left}</button>
+        <button class="workshop-icon-button" type="button" data-action="whats-new" aria-label="What's new" title="What's new">${UPDATE_NOTICE_ICON}</button>
         <button class="workshop-icon-button" type="button" data-action="close" aria-label="Close Workshop">${ICONS.close}</button>
       </div>
     </header>
@@ -762,9 +782,11 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   let agentWorkspace: AgentWorkspace | null = null
   let agentDraftsPending = false
   let agentBaseline: string | null = null
+  let agentHostChanged = false
   let closeBackups: (() => void) | null = null
   let closeIssueReview: (() => void) | null = null
   let activeReviewSurface: HTMLElement | null = null
+  const promptAnalysis = new WorkshopPromptAnalysis()
   const variableSandbox = new WorkshopVariableSandbox()
   let destroyed = false
   let canonicalValue = initialValue
@@ -802,19 +824,25 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   const collapsedCategories = new Set<string>()
   const variablePaneScroll = new Map<string, number>()
   const cleanups: Array<() => void> = [restoreHostModalChrome]
-  const referenceView = new ReferenceView(ctx, sessionPresetId)
+  const referenceView = new ReferenceView(ctx, sessionPresetId, () => effectiveValue().blocks)
   previewElement.append(referenceView.element)
   cleanups.push(() => referenceView.destroy())
   let editor!: SpindleLoomBlockEditorHandle
   let secondaryEditor!: SpindleLoomBlockEditorHandle
 
+  let derivedIndexDirty = false
+  let presentationTimer: ReturnType<typeof setTimeout> | null = null
   function recomputeDerived(): void {
     derivedValue = overlaySelectedDrafts(localValue(), [
       { selectedBlockId, value: primaryDraftValue },
       { selectedBlockId: secondaryBlockId, value: secondaryDraftValue },
     ])
-    variableSandbox.overlay(derivedValue.blocks, derivedValue.promptVariableValues)
-    derivedIndex = buildVariableIndex(derivedValue.blocks, derivedValue.promptVariableValues)
+    derivedIndexDirty = true
+    promptAnalysis.prune(derivedValue.blocks)
+    refreshMockControls()
+  }
+
+  function refreshMockControls(): void {
     const resetMocks = root.querySelector<HTMLButtonElement>('[data-action="reset-mocks"]')!
     resetMocks.disabled = variableSandbox.size === 0
     resetMocks.textContent = variableSandbox.size ? `Reset mocks (${variableSandbox.size})` : 'Reset mocks'
@@ -831,6 +859,12 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   }
 
   function variableIndex(): WorkshopVariableIndex {
+    if (derivedIndexDirty) {
+      derivedIndex = buildVariableIndex(derivedValue.blocks, derivedValue.promptVariableValues, promptAnalysis)
+      variableSandbox.overlay(derivedValue.blocks, derivedValue.promptVariableValues, promptAnalysis)
+      derivedIndexDirty = false
+    }
+    refreshMockControls()
     return derivedIndex
   }
 
@@ -1011,6 +1045,8 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   }
 
   function renderPrompts(): void {
+    if (agentWorkspace ? promptList.closest<HTMLElement>('.workshop-rail')!.hidden
+      : window.innerWidth <= MOBILE_BREAKPOINT ? !root.classList.contains('mobile-left-open') : root.classList.contains('left-collapsed')) return
     root.querySelector<HTMLButtonElement>('[data-action="manage-prompts"]')!.disabled = applyingDrafts || Boolean(agentWorkspace)
     root.querySelector<HTMLElement>('.workshop-preset-tools')!.hidden = Boolean(selectedBlockId || secondaryBlockId || agentWorkspace)
     const activeBlockId = agentWorkspace?.selectedBlockId ?? selectedBlockId
@@ -1028,7 +1064,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     const blockMatches = (block: PromptBlockDTO) => !query || promptBlockSearchText(block).includes(query)
 
     const makeMeta = (block: PromptBlockDTO): HTMLElement => {
-      const stats = blockVariableStats(block)
+      const stats = promptAnalysis.stats(block)
       const meta = document.createElement('span')
       meta.className = 'workshop-row-meta'
       if (stats.definitions > 0) {
@@ -1364,6 +1400,17 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     container.append(detail)
   }
 
+  function scheduleDraftPresentation(): void {
+    if (presentationTimer !== null) return
+    presentationTimer = setTimeout(() => {
+      presentationTimer = null
+      if (destroyed) return
+      renderPrompts(); renderVariables()
+      agentWorkspace?.refresh()
+      if (!referenceView.element.hidden) referenceView.refreshComparison()
+    }, 100)
+  }
+
   function refreshLocalDrafts(): void {
     if (destroyed || !root.isConnected) return
     if (!retainEditorDrafts(['primary', 'secondary'])) return
@@ -1377,6 +1424,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     schedulePreview()
     scheduleNativeDecoration()
     agentWorkspace?.refresh()
+    referenceView.refreshComparison()
   }
 
   function discardLocalDrafts(): void {
@@ -1443,6 +1491,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
       pendingRestore = null
       agentDraftsPending = false
       agentBaseline = agentWorkspace ? presetFingerprint(ctx.ui.presetEditor.getState().preset!) : null
+      agentHostChanged = false
       await ctx.ui.presetEditor.flush()
       return null
     } catch (error) {
@@ -1532,12 +1581,15 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     agentWorkspace = null
     workspace.cancel()
     previewHome.insertBefore(previewElement, previewNext)
+    previewHome.insertBefore(previewResizer, previewElement)
     workspace.destroy()
     root.classList.remove('agent-mode')
-    refreshRailButtons(); renderPrompts()
+    root.classList.toggle('preview-split', previewSplit)
+    refreshRailButtons(); renderPrompts(); renderVariables()
     agentButton.textContent = 'Agent'
     agentButton.setAttribute('aria-pressed', 'false')
     if (choice === 'discard') discardLocalDrafts()
+    else refreshLocalDrafts()
     agentButton.focus({ preventScroll: true })
   }
   agentButton.addEventListener('click', () => {
@@ -1554,8 +1606,18 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
       notice.hidden = false; root.classList.add('has-draft-error'); return
     }
     agentBaseline = presetFingerprint(host)
+    agentHostChanged = false
     const workspace = new AgentWorkspace(ctx, {
       snapshot: currentBackupSnapshot,
+      blocks: () => localValue().blocks,
+      editContent: (id, content) => {
+        if (destroyed || applyingDrafts) throw Error('Workshop is unavailable for edits.')
+        if (agentHostChanged) throw Error('The host preset changed during agent mode. Changes were not staged; leave and reopen agent mode.')
+        const block = localValue().blocks.find(block => block.id === id)
+        if (!block || block.isLocked || !issueReview.stage(baseBlocks(), [{ ...block, content }], id)) throw Error('This prompt cannot be edited.')
+        agentDraftsPending = issueReview.size > 0 || pendingRestore !== null
+        recomputeDerived(); setDraftStatus(); scheduleDraftPresentation(); schedulePreview()
+      },
       navigation: root.querySelector<HTMLElement>('.workshop-rail.left')!,
       initialBlockId: selectedBlockId,
       onSelection: (id, reveal) => {
@@ -1597,8 +1659,10 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     })
     agentWorkspace = workspace
     root.classList.add('agent-mode')
+    root.classList.remove('preview-split')
     root.append(workspace.element)
-    workspace.element.append(previewElement)
+    workspace.element.append(previewResizer, previewElement)
+    if (!previewCollapsed) previewCollapseButton.click()
     agentButton.textContent = 'Leave agent'
     agentButton.setAttribute('aria-pressed', 'true')
     renderPrompts()
@@ -2012,6 +2076,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   }
 
   function renderVariables(): void {
+    if (agentWorkspace || (window.innerWidth <= MOBILE_BREAKPOINT ? !root.classList.contains('mobile-right-open') : root.classList.contains('right-collapsed'))) return
     for (const body of variableList.querySelectorAll<HTMLElement>('[data-variable-pane-body]')) {
       variablePaneScroll.set(body.dataset.variablePaneBody ?? '', body.scrollTop)
     }
@@ -2374,7 +2439,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
         requestId,
         chatId,
         blocks: value.blocks,
-        promptVariables: variableSandbox.overlay(value.blocks, value.promptVariableValues),
+        promptVariables: variableSandbox.overlay(value.blocks, value.promptVariableValues, promptAnalysis),
       })
     }
     previewTimer = setTimeout(run, immediate ? 0 : PREVIEW_DEBOUNCE_MS)
@@ -2466,6 +2531,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   )
 
   const onViewportResize = () => {
+    renderPrompts(); renderVariables()
     scheduleNativeDecoration()
   }
   window.addEventListener('resize', onViewportResize)
@@ -2500,6 +2566,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     const next = editorValueFromHost(ctx)
     if (!next) return false
     retainEditorDrafts(['primary', 'secondary'])
+    if (agentWorkspace && agentBaseline !== null && presetFingerprint(state.preset) !== agentBaseline) agentHostChanged = true
     canonicalValue = next
     latestPresetName = state.preset.name
     presetName.textContent = pendingRestore?.preset.name ?? latestPresetName
@@ -2529,6 +2596,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     scheduleNativeDecoration()
     schedulePreview()
     agentWorkspace?.refresh()
+    referenceView.refreshComparison()
     return true
   }
 
@@ -2550,9 +2618,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
         else secondaryDraftValue = value
         recomputeDerived()
         setDraftStatus()
-        renderPrompts()
-        renderVariables()
-        scheduleNativeDecoration()
+        scheduleDraftPresentation()
         schedulePreview()
       },
       onChange: (value) => {
@@ -2604,6 +2670,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     }
     destroyed = true
     if (previewTimer) clearTimeout(previewTimer)
+    if (presentationTimer !== null) clearTimeout(presentationTimer)
     if (decorationFrame !== null) cancelAnimationFrame(decorationFrame)
     if (activePreviewRequestId) {
       ctx.sendToBackend({ type: 'workshop:cancel-preview', requestId: activePreviewRequestId })
@@ -2652,7 +2719,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
-      if (root.querySelector('dialog[open]') || activeReviewSurface?.querySelector('dialog[open]')) return
+      if (root.querySelector('dialog[open]') || activeReviewSurface?.querySelector('dialog[open]') || document.querySelector('.workshop-update-dialog[open]')) return
       if (agentWorkspace?.closeNavigation()) return
       if (root.classList.contains('mobile-left-open') || root.classList.contains('mobile-right-open')) {
         closeMobileRails()
@@ -2722,21 +2789,25 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   leftRailButton.addEventListener('click', () => {
     if (agentWorkspace) { agentWorkspace.toggleNavigation(); return }
     root.classList.toggle('left-collapsed')
+    renderPrompts()
     refreshRailButtons()
     scheduleNativeDecoration()
   })
   rightRailButton.addEventListener('click', () => {
     root.classList.toggle('right-collapsed')
+    renderVariables()
     refreshRailButtons()
     scheduleNativeDecoration()
   })
   root.querySelector<HTMLButtonElement>('[data-action="mobile-left"]')!.addEventListener('click', () => {
     root.classList.toggle('mobile-left-open')
     root.classList.remove('mobile-right-open')
+    renderPrompts()
   })
   root.querySelector<HTMLButtonElement>('[data-action="mobile-right"]')!.addEventListener('click', () => {
     root.classList.toggle('mobile-right-open')
     root.classList.remove('mobile-left-open')
+    renderVariables()
   })
   root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.addEventListener('click', () => { if (previewTab === 'reference') void referenceView.refresh(); else schedulePreview(true) })
   previewLayoutButton.addEventListener('click', () => {
@@ -2812,7 +2883,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     previewResizer.setPointerCapture(event.pointerId)
     previewResizer.classList.add('is-dragging')
     const style = getComputedStyle(root)
-    const sideMode = previewSplit && window.innerWidth > MOBILE_BREAKPOINT
+    const sideMode = !agentWorkspace && previewSplit && window.innerWidth > MOBILE_BREAKPOINT
     const start = sideMode
       ? Number.parseFloat(style.getPropertyValue('--wk-preview-width')) || 430
       : Number.parseFloat(style.getPropertyValue('--wk-preview-height')) || 300
@@ -2857,6 +2928,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   refreshRailButtons()
   scheduleNativeDecoration()
   schedulePreview(true)
+  cleanups.push(notices.enter(root))
 
   return {
     destroy: closeWorkshop,
@@ -2881,7 +2953,8 @@ export function setup(ctx: SpindleFrontendContext): () => void {
 }
 
 function setupWorkshop(ctx: SpindleFrontendContext): () => void {
-  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS)
+  const notices = new UpdateNotices(ctx)
+  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS + UPDATE_NOTICE_CSS)
 
   // Use the canonical host mount point rather than the registered toolbar-item
   // React bridge. The mount service owns a persistent MutationObserver and
@@ -2903,7 +2976,7 @@ function setupWorkshop(ctx: SpindleFrontendContext): () => void {
     }
     opening = true
     try {
-      session = createWorkshopSession(ctx, () => { session = null })
+      session = createWorkshopSession(ctx, () => { session = null }, notices)
       if (!session) console.warn('[Workshop] Cannot open without an active Loom preset draft.')
     } finally {
       opening = false
@@ -2918,6 +2991,7 @@ function setupWorkshop(ctx: SpindleFrontendContext): () => void {
   })
 
   return () => {
+    notices.destroy()
     launcher.removeEventListener('click', open)
     unsubscribe()
     toolbarRoot.replaceChildren()

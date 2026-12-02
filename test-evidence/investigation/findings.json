@@ -1,0 +1,126 @@
+{
+  "layout": [
+    {
+      "label": "initial",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "containerStyle": "width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize smaller",
+      "viewport": {
+        "width": 1000,
+        "height": 700
+      },
+      "x": 0,
+      "y": 0,
+      "width": 960,
+      "height": 660,
+      "containerStyle": "width: 960px; max-width: none; height: 100%; max-height: 660px; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "resize larger",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "containerStyle": "width: 1440px; max-width: none; height: 100%; max-height: 900px; border-radius: 0px; border: 0px;"
+    },
+    {
+      "label": "simulated host viewport-variable update to 650px",
+      "viewport": {
+        "width": 1600,
+        "height": 1000
+      },
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 610,
+      "containerStyle": "width: 1440px; max-width: none; height: 100%; max-height: 610px; border-radius: 0px; border: 0px;"
+    }
+  ],
+  "editing": [
+    {
+      "mode": "native",
+      "blocks": 10,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 22.799999997019768,
+      "p95Ms": 75.29999999701977,
+      "addedNodes": 225,
+      "removedNodes": 180,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "native",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 122.09999999403954,
+      "p95Ms": 167.70000000298023,
+      "addedNodes": 1575,
+      "removedNodes": 1530,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "native",
+      "blocks": 300,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 359.90000000596046,
+      "p95Ms": 462,
+      "addedNodes": 4575,
+      "removedNodes": 4530,
+      "navHidden": true,
+      "contextCharacters": 0
+    },
+    {
+      "mode": "agent",
+      "blocks": 10,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 21.599999994039536,
+      "p95Ms": 30.799999997019768,
+      "addedNodes": 225,
+      "removedNodes": 180,
+      "navHidden": true,
+      "contextCharacters": 15965
+    },
+    {
+      "mode": "agent",
+      "blocks": 100,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 94.69999998807907,
+      "p95Ms": 121.09999999403954,
+      "addedNodes": 1575,
+      "removedNodes": 1530,
+      "navHidden": true,
+      "contextCharacters": 160775
+    },
+    {
+      "mode": "agent",
+      "blocks": 300,
+      "cpuSlowdown": 6,
+      "events": 15,
+      "medianMs": 315.09999999403954,
+      "p95Ms": 427.90000000596046,
+      "addedNodes": 4575,
+      "removedNodes": 4530,
+      "navHidden": true,
+      "contextCharacters": 490975
+    }
+  ]
+}
