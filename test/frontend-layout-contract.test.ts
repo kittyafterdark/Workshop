@@ -134,7 +134,7 @@ describe('Workshop frontend layout contract', () => {
   })
 
   test('defaults dry-run preview to Stack while keeping Resolved available', () => {
-    expect(source).toContain("let previewTab: 'resolved' | 'stack' | 'reference' = 'stack'")
+    expect(source).toContain("let previewTab: 'resolved' | 'stack' | 'reference' | 'tokens' = 'stack'")
     expect(source).toContain('data-preview-tab="resolved" aria-pressed="false">Resolved</button>')
     expect(source).toContain('data-preview-tab="stack" class="active" aria-pressed="true">Stack</button>')
   })
@@ -146,7 +146,7 @@ describe('Workshop frontend layout contract', () => {
     expect(source).toContain('previewQuery = previewSearch.value')
     expect(source).toContain("previewElement.classList.toggle('entries-collapsed', previewEntriesCollapsed)")
     expect(source).toContain("root.style.setProperty('--wk-preview-width'")
-    expect(source).toContain("root.style.setProperty('--wk-preview-height'")
+    expect(source).toContain("root.style.setProperty(previewTab === 'tokens' ? '--wk-token-preview-height' : '--wk-preview-height'")
   })
 
   test('collapsing a side preview returns it to the bottom toolbar and stops assembly work', () => {

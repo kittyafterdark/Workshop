@@ -35,6 +35,7 @@ import {
 import { openFindReplace, FIND_REPLACE_CSS } from './find-replace.js'
 import { openPromptManager, PROMPT_MANAGER_CSS } from './prompt-manager.js'
 import { ReferenceView, REFERENCE_CSS } from './reference-view.js'
+import { TokenView, TOKEN_CSS } from './token-view.js'
 import { AgentWorkspace, AGENT_CSS, confirmAgentApply } from './agent-workspace.js'
 
 const PREVIEW_DEBOUNCE_MS = 475
@@ -218,13 +219,14 @@ const WORKSHOP_CSS = String.raw`
 .left-collapsed .workshop-resizer.left,
 .right-collapsed .workshop-resizer.right { cursor: default; }
 
+.workshop-shell.tokens-mode { --wk-active-preview-height:var(--wk-token-preview-height,min(60vh,560px)); }
 .workshop-center {
   grid-column: 3;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 5px var(--wk-preview-height);
+  grid-template-rows: minmax(0, 1fr) 5px var(--wk-active-preview-height,var(--wk-preview-height));
   background: var(--lumiverse-bg-deep, #101014);
 }
 .workshop-editor-region { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; overflow: hidden; padding: 12px 16px 16px; }
@@ -459,7 +461,7 @@ ${PROMPT_MANAGER_CSS}
   .workshop-shell.left-collapsed .workshop-body,
   .workshop-shell.right-collapsed .workshop-body { display: block; position: relative; }
   .workshop-center,
-  .workshop-shell.preview-split:not(.preview-collapsed) .workshop-center { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 5px minmax(165px, 30vh); }
+  .workshop-shell.preview-split:not(.preview-collapsed) .workshop-center { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 5px minmax(165px, var(--wk-active-preview-height,30vh)); }
   .workshop-shell.preview-collapsed .workshop-center { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 0 38px; }
   .workshop-editor-region,
   .workshop-shell.preview-split:not(.preview-collapsed) .workshop-editor-region { grid-column: 1; grid-row: 1; padding: 8px; }
@@ -719,6 +721,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
             <div class="workshop-segment" data-role="preview-tabs">
               <button type="button" data-preview-tab="resolved" aria-pressed="false">Resolved</button>
               <button type="button" data-preview-tab="stack" class="active" aria-pressed="true">Stack</button>
+              <button type="button" data-preview-tab="tokens" aria-pressed="false">Tokens</button>
               <button type="button" data-preview-tab="reference" aria-pressed="false">Reference</button>
             </div>
             <input class="workshop-preview-search" data-role="preview-search" type="search" placeholder="Search dry run…" aria-label="Search dry run">
@@ -802,7 +805,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   let variableQuery = ''
   let sandboxFormMode = true
   const openVariableGroups = new Set<string>()
-  let previewTab: 'resolved' | 'stack' | 'reference' = 'stack'
+  let previewTab: 'resolved' | 'stack' | 'reference' | 'tokens' = 'stack'
   let previewQuery = ''
   let previewEntriesCollapsed = false
   let previewCollapsed = false
@@ -825,6 +828,9 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   const variablePaneScroll = new Map<string, number>()
   const cleanups: Array<() => void> = [restoreHostModalChrome]
   const referenceView = new ReferenceView(ctx, sessionPresetId, () => effectiveValue().blocks)
+  const tokenView = new TokenView(ctx, () => { if (!destroyed && previewTab === 'tokens') renderPreview() }, id => { void requestSelectedBlock(id) })
+  let previewBlocks = structuredClone(initialValue.blocks)
+  cleanups.push(() => tokenView.destroy())
   previewElement.append(referenceView.element)
   cleanups.push(() => referenceView.destroy())
   let editor!: SpindleLoomBlockEditorHandle
@@ -2300,12 +2306,13 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
   }
 
   function renderPreview(): void {
+    root.classList.toggle('tokens-mode', previewTab === 'tokens')
     const reference = previewTab === 'reference'
     root.classList.toggle('reference-mode', reference)
     referenceView.element.hidden = !reference || previewCollapsed
     previewContent.hidden = reference
     previewSearch.hidden = reference
-    previewEntriesCollapseButton.hidden = reference
+    previewEntriesCollapseButton.hidden = reference || previewTab === 'tokens'
     root.querySelector<HTMLButtonElement>('[data-action="refresh"]')!.setAttribute('aria-label', reference ? 'Refresh reference preset' : 'Refresh preview')
     if (reference) {
       if (!previewCollapsed) referenceView.activate()
@@ -2347,6 +2354,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     }
 
     const query = previewQuery.trim().toLowerCase()
+    if (previewTab === 'tokens') { previewStatus.textContent = 'Token usage · mock preview'; tokenView.render(previewContent, query); return }
     if (previewTab === 'resolved') {
       const visible = previewResult.messages
         .map((message, index) => ({ message, index, content: messageContentText(message) }))
@@ -2413,6 +2421,10 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
 
   function schedulePreview(immediate = false): void {
     if (destroyed || previewCollapsed || previewTab === 'reference') return
+    tokenView.invalidate()
+    if (activePreviewRequestId) ctx.sendToBackend({ type: 'workshop:cancel-preview', requestId: activePreviewRequestId })
+    activePreviewRequestId = null
+    if (previewTab === 'tokens') renderPreview()
     if (previewTimer) clearTimeout(previewTimer)
     const run = () => {
       previewTimer = null
@@ -2428,6 +2440,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
         return
       }
       const value = effectiveValue()
+      previewBlocks = structuredClone(value.blocks)
       const requestId = uniqueRequestId(++previewSequence)
       activePreviewRequestId = requestId
       previewLoading = true
@@ -2711,6 +2724,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     } else {
       previewResult = payload.result
       previewError = null
+      if (previewTab === 'tokens') void tokenView.update(previewBlocks, payload.result)
       previewStatus.textContent = `${payload.result.messages.length} messages · ${payload.result.breakdown.length} stack entries`
     }
     renderPreview()
@@ -2773,7 +2787,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
 
   root.querySelectorAll<HTMLButtonElement>('[data-preview-tab]').forEach((tab) => {
     tab.addEventListener('click', () => {
-      previewTab = tab.dataset.previewTab === 'reference' ? 'reference' : tab.dataset.previewTab === 'stack' ? 'stack' : 'resolved'
+      previewTab = tab.dataset.previewTab === 'reference' ? 'reference' : tab.dataset.previewTab === 'tokens' ? 'tokens' : tab.dataset.previewTab === 'stack' ? 'stack' : 'resolved'
       root.querySelectorAll('[data-preview-tab]').forEach((other) => { other.classList.toggle('active', other === tab); other.setAttribute('aria-pressed', String(other === tab)) })
       if (previewTab === 'reference') {
         if (previewTimer) clearTimeout(previewTimer)
@@ -2886,7 +2900,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
     const sideMode = !agentWorkspace && previewSplit && window.innerWidth > MOBILE_BREAKPOINT
     const start = sideMode
       ? Number.parseFloat(style.getPropertyValue('--wk-preview-width')) || 430
-      : Number.parseFloat(style.getPropertyValue('--wk-preview-height')) || 300
+      : previewElement.getBoundingClientRect().height
     const startPoint = sideMode ? event.clientX : event.clientY
 
     const onMove = (move: PointerEvent) => {
@@ -2899,7 +2913,7 @@ function createWorkshopSession(ctx: SpindleFrontendContext, onClosed: () => void
         const delta = startPoint - move.clientY
         const max = Math.max(PREVIEW_HEIGHT_MIN, root.clientHeight - 210)
         const size = Math.max(PREVIEW_HEIGHT_MIN, Math.min(max, start + delta))
-        root.style.setProperty('--wk-preview-height', `${Math.round(size)}px`)
+        root.style.setProperty(previewTab === 'tokens' ? '--wk-token-preview-height' : '--wk-preview-height', `${Math.round(size)}px`)
       }
       scheduleNativeDecoration()
     }
@@ -2954,7 +2968,7 @@ export function setup(ctx: SpindleFrontendContext): () => void {
 
 function setupWorkshop(ctx: SpindleFrontendContext): () => void {
   const notices = new UpdateNotices(ctx)
-  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS + UPDATE_NOTICE_CSS)
+  const removeStyle = ctx.dom.addStyle(WORKSHOP_CSS + AGENT_CSS + REFERENCE_CSS + TOKEN_CSS + UPDATE_NOTICE_CSS)
 
   // Use the canonical host mount point rather than the registered toolbar-item
   // React bridge. The mount service owns a persistent MutationObserver and

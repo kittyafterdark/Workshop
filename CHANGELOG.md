@@ -2,6 +2,12 @@
 
 Release history for Workshop. These entries describe behavior at the time of each release; see the [README](README.md) for the current guide.
 
+## Unreleased — token usage graph
+
+- Added a Tokens preview tab with category header/children bars, category drill-down, prompt navigation and runtime source attribution.
+- Recounts assembled mock-variable configurations through the host tokenizer; pin one configuration to compare token differences. Includes explicit model selection, host approximation metadata, bounded counting requests and stale-result/unmount guards.
+- Gives the graph a taller, independently resizable preview layout; model settings and explanatory copy follow the graph on narrow screens.
+
 ## 0.2.0 — comparison, agent controls and curated announcements
 
 - Rebuilt Reference with compact Read/Compare controls, one change navigator and a dedicated inline diff. Long lines wrap; duplicate refresh buttons, repeated change headings and nested agent-review cards are removed. Reader search is hidden correctly in Compare, native unsynced text is included, and refresh retains the selected change.

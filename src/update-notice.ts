@@ -1,11 +1,12 @@
 /** Curated announcement identity. Change revision only when users should see it again. */
 export const UPDATE_NOTICE = {
-  revision: '2026-12-workshop-02',
+  revision: '2026-12-workshop-02-tokens',
   version: '0.2.0',
   enabled: true,
   title: 'More room to compare. More freedom to edit.',
   introduction: "Here's what we've been working on since your last visit.",
   sections: [
+    { icon: 'activity', title: 'See what your prompts cost', description: 'Open Preview → Tokens to see category totals split into header and children, then focus a category for individual prompt graphs. Change mock variables to recalculate usage, and pin a configuration to compare token differences. Counts use your host tokenizer, with an optional model override.' },
     { icon: 'compare', title: 'Preset differences at a glance', description: 'Load a saved preset in the read-only Reference pane and compare it with your current draft. Wrapped additions and deletions, metadata changes, and compact previous/next navigation make review easier.' },
     { icon: 'agent', title: 'Let the agent finish the job', description: 'Workshop no longer cuts runs short with tool-call, round, or overall time limits. Stop remains available whenever you need it. Your connection and host limits still apply.' },
     { icon: 'activity', title: 'Follow the work as it happens', description: 'An open Thinking box shows text returned by the connection, with streaming when supported. Elapsed time and reported token totals keep each run visible; missing usage is clearly marked.' },

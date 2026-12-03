@@ -1,6 +1,6 @@
 # Lumiverse Workshop v0.2.0 — Source Manifest
 
-Cumulative editable extension source for preset comparison, agent workspace controls and the curated What's new dialog. Package and manifest version are 0.2.0; announcement identity remains independently maintained in `src/update-notice.ts`. Distribution bundles are included for extension updates. No Studio or upstream/core source is included.
+Cumulative editable extension source including token usage graphs, preset comparison, agent workspace controls and the curated What's new dialog. Package and manifest version are 0.2.0; announcement identity remains independently maintained in `src/update-notice.ts`. Distribution bundles are included for extension updates. No Studio or upstream/core source is included.
 
 ## Files
 
@@ -23,6 +23,7 @@ Cumulative editable extension source for preset comparison, agent workspace cont
 - `scripts/check-prompt-manager.mjs`
 - `scripts/check-reference-comparison.mjs`
 - `scripts/check-reference-view.mjs`
+- `scripts/check-token-graph.mjs`
 - `scripts/check-update-notice.mjs`
 - `scripts/check-variable-sandbox.mjs`
 - `scripts/workshop-fixture.mjs`
@@ -49,6 +50,8 @@ Cumulative editable extension source for preset comparison, agent workspace cont
 - `src/reference-view.ts`
 - `src/shared.ts`
 - `src/update-notice-backend.ts`
+- `src/token-analysis.ts`
+- `src/token-view.ts`
 - `src/update-notice-view.ts`
 - `src/update-notice.ts`
 - `src/uuid.ts`
@@ -67,6 +70,7 @@ Cumulative editable extension source for preset comparison, agent workspace cont
 - `test/prompt-manager.test.ts`
 - `test/reference-diff.test.ts`
 - `test/reference.test.ts`
+- `test/token-analysis.test.ts`
 - `test/update-notice.test.ts`
 - `test/variable-sandbox.test.ts`
 - `test/workshop-core.test.ts`

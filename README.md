@@ -8,6 +8,16 @@
 
 Workshop extends Lumi's Loom preset editor with room to work on large presets. It brings prompt navigation, native editing, variable diagnostics and a live assembly preview into one workspace. An optional assistant can explain and edit the mounted preset using built-in tools. **No MCP server is required.**
 
+## Token usage graph
+
+Open **Preview → Tokens** with an active chat. Category bars show the header in gray and the combined children in the accent color. Select a category for individual prompt bars; select a prompt to open its editor. Ungrouped prompts and runtime sources have separate groups. Empty or non-emitting blocks remain visible at zero.
+
+Change the existing **Mock values** controls to reassemble and recount. **Pin configuration** keeps one session-only baseline; subsequent totals and source bars show token differences. Clear the comparison to discard it. Mocks and pinned counts never change saved variable selections or preset content.
+
+The tokenizer uses the configured main model by default. Enter an explicit model below the graph and choose **Count tokens** to compare with another tokenizer. Model/tokenizer metadata is displayed when provided, including an approximate flag. Hosts that omit metadata require keeping the configured tokenizer unchanged when comparing. Missing APIs and failed/null counts produce a visible error.
+
+The resolved total counts assembled messages. Source bars tokenize breakdown sources independently, exclude host-marked duplicate contributions and use history bounds/pre-counts supplied by the host. Source sums can differ from the resolved total at boundaries. History bounds can include interleaved injections. Images, provider framing and final billed usage are not measured. A different tokenizer does not rerun model-dependent assembly or context clipping.
+
 ## What you can do
 
 | Feature | Use it to… |

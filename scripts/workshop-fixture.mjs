@@ -9,7 +9,7 @@ const block=(id,content)=>({id,name:id,content,role:'system',enabled:true,positi
 let preset={id:'fixture',name:'Review fixture',blocks:[block('one','{{var::missing_one}}'),block('two','{{var::missing_two}}'),block('other','untouched')],parameters:{},prompts:{},metadata:{},createdAt:0,updatedAt:0};
 const responses=new Set();
 // Legacy browser journeys start with the announcement read; notice tests opt into a fresh account.
-if(!window.testUpdateNotices&&!localStorage.getItem('settings:fixture-user:preferences/update-notice.json'))localStorage.setItem('settings:fixture-user:preferences/update-notice.json',JSON.stringify({lastSeenUpdateNotice:'2026-12-workshop-02'}));
+if(!window.testUpdateNotices&&!localStorage.getItem('settings:fixture-user:preferences/update-notice.json'))localStorage.setItem('settings:fixture-user:preferences/update-notice.json',JSON.stringify({lastSeenUpdateNotice:'2026-12-workshop-02-tokens'}));
 let mockUuidSequence=0;
 
 window.referencePresets=[{id:'fixture',name:'Mounted preset',prompt_order:[]},{id:'reference',name:'Reference <b>preset</b>',prompt_order:[{...block('ref-cat','Category notes'),name:'Reference section',marker:'category'}, {...block('ref-one','{{setchatvar::probe::true}}<img src=x onerror="window.referenceUnsafe=true">'),name:'Reference first',group:'ref-cat'}, {...block('ref-two','Second reference content'),name:'Reference second',group:'ref-cat'}]},{id:'alternate',name:'Alternate reference',prompt_order:[block('alt','Alternate content')]}];

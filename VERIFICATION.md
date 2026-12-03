@@ -1,3 +1,21 @@
+# 0.2.0 announcement update — 2026-12-03
+
+- Overlaid all 71 archive files onto the Workshop base checkout; every file matched before extraction.
+- Added the token category/prompt graphs, mock recalculation and pinned comparisons to the existing 0.2.0 in-extension What’s New. Advanced announcement revision to `2026-12-workshop-02-tokens` so previously acknowledged accounts can see the update.
+- PASS: typecheck, 113 tests and rebuilt frontend/backend bundles. PASS: What’s New browser journey at 1440px and 390px, including acknowledgement, reopening, previous revision, error retry and teardown.
+
+# Token graph — 2026-12-03
+
+- PASS: `bun run verify`: TypeScript, 113 unit tests, distribution build. New tests cover SDK/current transport count shapes, unavailable counts, grouping, repeated contributions, excluded duplicates, empty categories and ambiguous IDs.
+- PASS: `scripts/check-token-graph.mjs` in headless Edge at 1440×1000, 768×1000 and 390×1000. Controlled mock host/tokenizer, real distribution frontend. Keyboard category navigation, header/child/zero bars, mock select reassembly, pinned token delta, prompt editor navigation, runtime drill-down, failure/retry, close during pending count, zero preset writes, no page errors or document overflow. History fixture omits content and supplies assembled-message bounds. Screenshots: `test-evidence/token-graph/focus-*.png`.
+- PASS: native Spindle checkpoint, mock preview at phone/tablet/desktop: Workshop opens and exposes Tokens, no reported page/layout errors. First attempt against sandboxed server timed out; repeated against reachable temporary preview passed.
+- PASS: bundle audit: closed dependency graphs, within byte budgets, no findings. Source identity is not certified by this static tool; bundles are rebuilt from this folder by `bun run build`.
+- LIMITATION: workbench static validator uses SDK 0.6.84 versus this project's pinned 0.6.31; reports existing variable/message union incompatibilities, bundled JS type narrowing and unresolved `marked`, `dompurify`, Bun/Node test declarations. No token-module diagnostic was reported. Local pinned-SDK typecheck passes.
+- NOT RUN in a real installed Lumiverse host: live tokenizer/model resolution, provider precision, actual native editor integration and host theme variants. Workbench lifecycle adapter cannot exercise this extension: rejects `ctx.uuid` before opening it and lacks preset-editor/backend/token APIs. Custom mock-host browser journey covers opening and closing with an outstanding count; it does not certify installed-host lifecycle.
+- Limits: no active chat means no assembly/graph. Missing tokenizer APIs or unusable counts fail visibly. Source attribution uses the public breakdown, not private host `tokenCountContent`; history ranges can include interleaved injections. Pre-counts come from assembly's configured tokenizer; explicit model changes require countable message bounds/content. Comparison is session-only and assumes tokenizer configuration stays unchanged if the host omits metadata. Images/provider overhead and billing are excluded.
+- Intended files: `src/frontend.ts`, new `src/token-analysis.ts`, new `src/token-view.ts`, `test/frontend-layout-contract.test.ts`, new `test/token-analysis.test.ts`, new `scripts/check-token-graph.mjs`, generated `dist/frontend.js`, README, CHANGELOG, MANIFEST and this report. Backend behavior and manifest permissions are unchanged.
+- Rollback: reinstall the prior extension distribution. For source rollback, restore the listed tracked files from your prior revision and remove only the four new source/test/script files (two source modules, one test, one script), then rebuild. No saved preset/mock migration is required.
+
 # Reference UI audit and redesign — 2026-12-02
 
 ## Audit findings

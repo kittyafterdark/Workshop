@@ -13,7 +13,7 @@ const server = createServer((req, res) => {
   res.end(req.url === '/frontend.js' ? frontend : req.url === '/backend.js' ? backend : fixture)
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-const browser = await chromium.launch({ headless: true })
+const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {}) })
 const preference = 'settings:fixture-user:preferences/update-notice.json'
 try {
   for (const width of [1440, 390]) {
@@ -27,7 +27,7 @@ try {
     await page.getByRole('button', { name: 'Open Workshop', exact: true }).click()
     await dialog.waitFor()
     await dialog.getByText('0.2.0', { exact: true }).waitFor()
-    assert.equal(await dialog.getByRole('listitem').count(), 6)
+    assert.equal(await dialog.getByRole('listitem').count(), 7)
     const bounds = await dialog.boundingBox()
     assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= width, 'dialog fits viewport')
     assert.ok(Math.abs(bounds.x + bounds.width / 2 - width / 2) < 2, 'centered horizontally')
@@ -56,7 +56,7 @@ try {
     await page.getByRole('button', { name: "What's new", exact: true }).click()
     await dialog.getByRole('button', { name: 'Got it!', exact: true }).click()
     await dialog.waitFor({ state: 'detached' })
-    assert.equal(JSON.parse(await page.evaluate(key => localStorage.getItem(key), preference)).lastSeenUpdateNotice, '2026-12-workshop-02')
+    assert.equal(JSON.parse(await page.evaluate(key => localStorage.getItem(key), preference)).lastSeenUpdateNotice, '2026-12-workshop-02-tokens')
     await page.reload()
     await page.getByRole('button', { name: 'Open Workshop', exact: true }).click()
     await page.waitForTimeout(80)
@@ -106,7 +106,7 @@ try {
   await page.close()
   console.log('PASS missing frontend UUID capability is reported; no storage request or fallback')
   // Exercise the documented kill switch without changing any workspace source or persisted preference.
-  const marker = 'revision: "2026-12-workshop-02",\n  version: "0.2.0",\n  enabled: true'
+  const marker = 'revision: "2026-12-workshop-02-tokens",\n  version: "0.2.0",\n  enabled: true'
   const bundled = frontend.toString('utf8').replaceAll('\r\n', '\n')
   assert.equal(bundled.split(marker).length, 2, 'unique announcement configuration anchor')
   const disabled = bundled.replace(marker, marker.replace('enabled: true', 'enabled: false'))
